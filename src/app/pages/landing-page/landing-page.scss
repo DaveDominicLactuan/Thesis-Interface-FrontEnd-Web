@@ -1,0 +1,223 @@
+@import url("https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&display=swap");
+
+:host {
+	display: block;
+	font-family: "Sora", "Trebuchet MS", sans-serif;
+}
+
+.landing {
+	min-height: 100vh;
+	padding: 10px 44px 28px;
+	background: #f3933d;
+	color: #ffffff;
+}
+
+:host ::ng-deep app-navbar .navbar {
+	padding: 4px 0 14px;
+	background: transparent;
+	border-radius: 0;
+	align-items: flex-start;
+	margin-top: 1.5%;
+}
+
+:host ::ng-deep app-navbar .brand {
+	font-family: "Sora", "Trebuchet MS", sans-serif;
+	font-size: 31px;
+	font-weight: 800;
+	letter-spacing: 1.2px;
+	line-height: 1.03;
+	color: #090909;
+	max-width: 180px;
+}
+
+:host ::ng-deep app-navbar .brand::after {
+	content: "Camera";
+	display: block;
+	letter-spacing: 0;
+	font-weight: 800;
+	font-size: 30px;
+	margin-top: 2px;
+}
+
+:host ::ng-deep app-navbar .nav-group {
+	gap: 11px;
+}
+
+:host ::ng-deep app-navbar .nav-link,
+:host ::ng-deep app-navbar .nav-cta {
+	font-family: "Sora", "Trebuchet MS", sans-serif;
+	font-size: 11px;
+	font-weight: 700;
+	padding: 10px 18px;
+	border-radius: 999px;
+	background: #ee933e;
+	box-shadow: none;
+	color: #ffffff;
+}
+
+:host ::ng-deep app-navbar .nav-link:hover,
+:host ::ng-deep app-navbar .nav-cta:hover {
+	transform: none;
+	box-shadow: none;
+	filter: brightness(1.05);
+}
+
+:host ::ng-deep app-navbar .avatar {
+	display: none;
+}
+
+.hero {
+	margin-top: 8px;
+	display: grid;
+	grid-template-columns: minmax(320px, 1fr) minmax(360px, 0.95fr);
+	gap: 20px 34px;
+	align-items: start;
+}
+
+.hero-left {
+	padding-top: 20px;
+}
+
+.hero-left h1 {
+	margin: 0;
+	font-size: clamp(52px, 7vw, 54px);
+	font-weight: 800;
+	line-height: 1.25;
+	letter-spacing: 0.2px;
+	margin-top: 5%;
+}
+
+.hero-left h1 span {
+	display: block;
+}
+
+
+.subtitle {
+	margin: 20px 0 56px;
+	max-width: 470px;
+	font-size: 20px;
+	line-height: 1.32;
+	font-weight: 400;
+	color: rgba(255, 255, 255, 0.93);
+}
+
+.primary-cta {
+	border: none;
+	background: #020202;
+	color: #fff;
+	font-size: 14px;
+	font-weight: 700;
+	padding: 11px 24px;
+	border-radius: 999px;
+	cursor: pointer;
+	font-family: inherit;
+}
+
+.hero-right {
+	display: flex;
+	justify-content: center;
+}
+
+.hero-image {
+	width: min(920px, 100%);
+	border-radius: 8px;
+	overflow: hidden;
+	box-shadow: 0 7px 18px rgba(0, 0, 0, 0.15);
+}
+
+.hero-image img {
+	display: block;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 16 / 9;
+	object-fit: cover;
+	filter: saturate(1.07) contrast(0.96);
+}
+
+.features {
+	margin-top: 28px;
+	margin-left: auto;
+	max-width: 880px;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 42px;
+}
+
+.feature-card {
+	color: #fff;
+}
+
+.feature-card h3 {
+	margin: 0 0 8px;
+	font-size: 23px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.feature-card p {
+	margin: 0;
+	font-size: 20px;
+	line-height: 1.35;
+	color: rgba(255, 255, 255, 0.95);
+}
+
+.icon {
+	font-size: 30px;
+	line-height: 1;
+	margin-bottom: 20px;
+}
+
+@media (max-width: 900px) {
+	.landing {
+		padding: 16px 22px 24px;
+	}
+
+	.hero {
+		grid-template-columns: 1fr;
+		gap: 18px;
+	}
+
+	.features {
+		margin-top: 18px;
+		margin-left: 0;
+		max-width: 100%;
+		grid-template-columns: 1fr;
+		gap: 20px;
+	}
+
+	.hero-left h1 {
+		font-size: clamp(42px, 12vw, 56px);
+	}
+
+	.subtitle,
+	.feature-card p {
+		font-size: 17px;
+	}
+
+	.feature-card h3 {
+		font-size: 28px;
+	}
+}
+
+@media (max-width: 520px) {
+	:host ::ng-deep app-navbar .nav-group {
+		gap: 8px;
+		justify-content: flex-end;
+		flex-wrap: wrap;
+	}
+
+	:host ::ng-deep app-navbar .nav-link,
+	:host ::ng-deep app-navbar .nav-cta {
+		padding: 8px 12px;
+		font-size: 10px;
+	}
+
+	.subtitle,
+	.feature-card p {
+		font-size: 15px;
+	}
+
+	.feature-card h3 {
+		font-size: 24px;
+	}
+}

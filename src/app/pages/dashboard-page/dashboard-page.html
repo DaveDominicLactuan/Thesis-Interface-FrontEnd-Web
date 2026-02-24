@@ -1,0 +1,180 @@
+<section class="dashboard">
+	<!-- <header class="topbar">
+		<div class="topbar__stripe"></div>
+		<div class="topbar__content">
+			<h1>{{ panelTitle }}</h1>
+			<p>{{ panelSubtitle }}</p>
+		</div>
+	</header> -->
+	<app-navbar></app-navbar>
+
+	<div class="layout">
+		<aside class="sidebar">
+			<div class="sidebar__group">
+				<h2>Accounts</h2>
+				<button class="side-link" [class.is-active]="activePanel === 'accounts'" (click)="setPanel('accounts')">
+					<span class="dot"></span>
+					Accounts
+				</button>
+				<button class="side-link" [class.is-active]="activePanel === 'pending'" (click)="setPanel('pending')">
+					<span class="dot"></span>
+					Pending
+				</button>
+				<button class="side-link">
+					<span class="dot"></span>
+					Accounts
+				</button>
+
+				<div class="sidebar__divider"></div>
+
+				<h2>Sessions</h2>
+				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'all'" (click)="setSessionFilter('all')">
+					<span class="dot"></span>
+					All Sessions
+				</button>
+				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'engineer'" (click)="setSessionFilter('engineer')">
+					<span class="dot"></span>
+					Engineer Sessions
+				</button>
+				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'user'" (click)="setSessionFilter('user')">
+					<span class="dot"></span>
+					User Sessions
+				</button>
+			</div>
+		</aside>
+
+		<main class="content">
+			<div class="content__header">
+				<div class="pill">{{ panelPillLabel }}</div>
+				<h2>{{ panelHeaderTitle }}</h2>
+			</div>
+
+			<ng-container *ngIf="userProfiles$ | async as userProfiles">
+				<section class="list" *ngIf="activePanel === 'accounts'">
+					<article class="card" *ngFor="let profile of userProfiles">
+						<div class="avatar"></div>
+						<div class="card__rows">
+							<p><strong>Full Name:</strong> {{ getFullName(profile) }}</p>
+							<p><strong>Requested Time:</strong> {{ formatCreatedAt(profile.createdAt) }}</p>
+							<p><strong>Email:</strong> {{ profile.email || 'email' }}</p>
+						</div>
+					</article>
+				</section>
+			</ng-container>
+
+			<ng-container *ngIf="pendingAccounts$ | async as pendingAccounts">
+				<ng-container *ngIf="activePanel === 'pending'">
+					<ng-container *ngIf="selectedPendingAccount; else pendingList">
+						<section class="pending-detail">
+							<header class="pending-detail__header">
+								<div class="pending-detail__identity">
+									<div class="pending-detail__avatar"></div>
+									<div>
+										<h3>{{ getFullName(selectedPendingAccount) }}</h3>
+										<p>{{ selectedPendingAccount.email || 'email' }}</p>
+									</div>
+								</div>
+							</header>
+
+							<div class="pending-detail__grid">
+								<div class="field">
+									<label>First Name</label>
+									<input type="text" [value]="selectedPendingAccount.firstName || ''" placeholder="placeholder" readonly />
+								</div>
+								<div class="field">
+									<label>Last Name</label>
+									<input type="text" [value]="selectedPendingAccount.lastName || ''" placeholder="placeholder" readonly />
+								</div>
+								<div class="field">
+									<label>Email</label>
+									<input type="text" [value]="selectedPendingAccount.email || ''" placeholder="placeholder" readonly />
+								</div>
+								<div class="field">
+									<label>Address</label>
+									<input type="text" placeholder="placeholder" readonly />
+								</div>
+								<div class="field">
+									<label>PRC</label>
+									<input type="text" placeholder="placeholder" readonly />
+								</div>
+								<div class="field">
+									<label>Requested Time</label>
+									<input type="text" [value]="formatCreatedAt(selectedPendingAccount.createdAt)" placeholder="placeholder" readonly />
+								</div>
+								<div class="field">
+									<label>Status</label>
+									<input type="text" [value]="selectedPendingAccount.status || 'pending'" placeholder="placeholder" readonly />
+								</div>
+								<div class="pending-detail__actions">
+									<button class="detail-button" type="button" (click)="finalizePendingAccount()">Finalize & Confirm Registration</button>
+								</div>
+							</div>
+						</section>
+					</ng-container>
+
+					<ng-template #pendingList>
+						<section class="list">
+							<article
+								class="card"
+								*ngFor="let profile of pendingAccounts"
+								[class.is-selected]="selectedPendingAccount?.id === profile.id"
+								(click)="setSelectedPendingAccount(profile)"
+							>
+								<div class="avatar"></div>
+								<div class="card__rows">
+									<p><strong>Full Name:</strong> {{ getFullName(profile) }}</p>
+									<p><strong>Requested Time:</strong> {{ formatCreatedAt(profile.createdAt) }}</p>
+									<p><strong>Email:</strong> {{ profile.email || 'email' }}</p>
+									<p><strong>Status:</strong> {{ profile.status || 'pending' }}</p>
+								</div>
+							</article>
+						</section>
+					</ng-template>
+				</ng-container>
+			</ng-container>
+
+			<ng-container *ngIf="sessionImages$ | async as sessions">
+				<section class="session-grid" *ngIf="activePanel === 'sessions'">
+					<article
+						class="session-card"
+						*ngFor="let session of filteredSessions(sessions)"
+						[class.is-selected]="selectedSession?.id === session.id"
+						(click)="setSelectedSession(session)"
+						role="button"
+						tabindex="0"
+					>
+						<div class="session-card__avatar" [style.backgroundImage]="getSessionAvatarImage(session)"></div>
+						<h3>{{ getSessionName(session) }}</h3>
+						<p>{{ getSessionCreatedAt(session) }}</p>
+						<p class="session-card__created">Created by: {{ getSessionCreatedBy(session) }}</p>
+					</article>
+				</section>
+
+				<section class="selected-session" *ngIf="activePanel === 'sessions' && selectedSession">
+					<div class="selected-session__header">
+						<div>
+							<h3>{{ getSessionName(selectedSession) }}</h3>
+							<p>{{ getSessionCreatedAt(selectedSession) }}</p>
+						</div>
+						<button class="clear-button" type="button" (click)="clearSelectedSession()">Clear</button>
+					</div>
+
+					<ng-container *ngIf="sessionAssets$ | async as sessionAssets">
+						<ng-container *ngIf="selectedSessionImages(sessionAssets) as sessionImages">
+							<div class="image-grid" *ngIf="sessionImages.length; else noSessionImages">
+								<article class="image-card" *ngFor="let image of sessionImages">
+									<div class="image-card__frame" [style.backgroundImage]="getImageUrl(image)"></div>
+									<h4>{{ getImageFileName(image) }}</h4>
+									<p>{{ formatCreatedAt(image.createdAt || null) }}</p>
+								</article>
+							</div>
+							<ng-template #noSessionImages>
+								<p class="empty-state">No images are linked to this session yet.</p>
+							</ng-template>
+						</ng-container>
+					</ng-container>
+				</section>
+			</ng-container>
+		</main>
+	</div>
+</section>

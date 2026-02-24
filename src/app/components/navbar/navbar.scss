@@ -1,0 +1,68 @@
+:host {
+	display: block;
+}
+
+.navbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 24px;
+	padding: 14px 36px;
+	// background: #fdeef0;
+	background: #fdeef000;
+	border-radius: 6px;
+}
+
+.brand {
+	font-family: "Georgia", "Times New Roman", serif;
+	font-weight: 700;
+	letter-spacing: 2px;
+	color: #1a1a1a;
+}
+
+.nav-group {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.nav-link,
+.nav-cta {
+	text-decoration: none;
+	color: #ffffff;
+	background: #f58a2a;
+	padding: 8px 16px;
+	border-radius: 8px;
+	font-weight: 600;
+	font-size: 14px;
+	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.08);
+	transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
+}
+
+.nav-link:hover,
+.nav-cta:hover {
+	transform: translateY(-1px);
+	box-shadow: 0 4px 0 rgba(0, 0, 0, 0.08);
+	filter: brightness(0.98);
+}
+
+.avatar {
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	background: #8cb8dc;
+	border: 3px solid #6ea2cc;
+	box-shadow: inset 0 0 0 2px #a9c9e6;
+}
+
+@media (max-width: 640px) {
+	.navbar {
+		padding: 12px 16px;
+		gap: 16px;
+	}
+
+	.nav-group {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+	}
+}

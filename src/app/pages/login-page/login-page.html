@@ -1,0 +1,37 @@
+<section class="login">
+	<app-navbar></app-navbar>
+	<div class="card">
+		<h1>Login</h1>
+
+		<form class="form" action="#" (ngSubmit)="login()">
+			<label for="email">Email</label>
+			<input
+				id="email"
+				type="email"
+				name="email"
+				placeholder="Enter your First Name"
+				[(ngModel)]="email"
+				required
+			/>
+
+			<label for="password">Password</label>
+			<input
+				id="password"
+				type="password"
+				name="password"
+				placeholder="Enter password"
+				[(ngModel)]="password"
+				required
+			/>
+
+			<p class="helper" *ngIf="error">{{ error }}</p>
+
+			<p class="helper">
+				Dont have a account?
+				<a href="#">Register here</a>
+			</p>
+
+			<button type="submit">Sign in</button>
+		</form>
+	</div>
+</section>
