@@ -7,10 +7,15 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 24px;
-	padding: 14px 36px;
+	// padding: 14px 36px;
+	padding: 0px 15px 5px 5px;
 	// background: #fdeef0;
 	background: #fdeef000;
 	border-radius: 6px;
+	/* keep navbar height stable even if logo is tall */
+	max-height: 70px;
+	height: 70px;
+	overflow: visible; /* allow brand image to overflow visually */
 }
 
 .brand {
@@ -18,6 +23,17 @@
 	font-weight: 700;
 	letter-spacing: 2px;
 	color: #1a1a1a;
+}
+
+img.brand {
+	/* allow logo to be any visual height without affecting navbar layout */
+	height: 97.5%;
+	max-height: none;
+	width: auto;
+	display: block;
+	object-fit: contain;
+	/* vertically center within the navbar's fixed height */
+	align-self: center;
 }
 
 .nav-group {

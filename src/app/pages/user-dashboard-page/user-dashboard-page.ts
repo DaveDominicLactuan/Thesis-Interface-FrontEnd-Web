@@ -57,7 +57,7 @@ type SessionImageAsset = {
   styleUrl: './user-dashboard-page.scss',
 })
 export class UserDashboardPage {
-  activePanel: 'network' | 'accounts' | 'pending' | 'sessions' = 'network';
+  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'sessions' = 'network';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   userProfiles$: Observable<UserProfile[]>;
@@ -66,6 +66,19 @@ export class UserDashboardPage {
   sessionAssets$: Observable<SessionImageAsset[]>;
   selectedSession: SessionImage | null = null;
   selectedPendingAccount: PendingAccount | null = null;
+
+  // Demo chat messages for Messenger-like chat
+  chatMessages = [
+    { text: 'omg, this is amazing', fromMe: false },
+    { text: 'perfect! ✅', fromMe: false },
+    { text: 'Wow, this is really epic', fromMe: false },
+    { text: 'How are you?', fromMe: true },
+    { text: 'just ideas for next time', fromMe: false },
+    { text: 'I\'ll be there in 2 mins ⏰', fromMe: false },
+    { text: 'woohoooo', fromMe: true },
+    { text: 'Haha oh man', fromMe: true },
+    { text: 'Haha that\'s terrifying 😂', fromMe: true },
+  ];
 
   constructor(private firestore: Firestore) {
     const usersRef = collection(this.firestore, 'users');
@@ -242,7 +255,7 @@ export class UserDashboardPage {
     return image.fileName || image.filename || image.name || image.originalName || 'Img file name';
   }
 
-  setPanel(panel: 'network' | 'accounts' | 'pending' | 'sessions') {
+  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'sessions') {
     this.activePanel = panel;
     if (panel !== 'sessions') {
       this.clearSelectedSession();

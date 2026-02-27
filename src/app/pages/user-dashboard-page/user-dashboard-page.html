@@ -11,6 +11,7 @@
 	<div class="layout">
 		<aside class="sidebar">
 			<div class="sidebar__group">
+
 				<div class="sidebar-profile">
 					<div class="sidebar-profile__avatar" aria-hidden="true"></div>
 					<div class="sidebar-profile__meta">
@@ -19,55 +20,148 @@
 					</div>
 				</div>
 
-				<h2>Network</h2>
+				<div class="sidebar__divider"></div>
+
+				<h2>Chats</h2>
+				<button class="side-link" type="button" [class.is-active]="activePanel === 'chat'" (click)="setPanel('chat')">
+					<!-- <span class="dot"></span> -->
+					<img class="side-link__icon" src="/images/icons/allChatsIcon.png" alt="All chats" />
+					<span class="side-link__label">All chats</span>
+					<span class="side-link__badge">12</span>
+				</button>
+				<button class="side-link" [class.is-active]="activePanel === 'pending'" (click)="setPanel('pending')">
+					<!-- <span class="dot"></span> -->
+					<img class="side-link__icon" src="/images/icons/allChatsIcon.png" alt="Unread chats" />
+					<span class="side-link__label">Unread chats</span>
+					<span class="side-link__badge">3</span>
+				</button>
+			<!-- </div> -->
+
+				<div class="sidebar__divider"></div>
+
+			<!-- <div class="sidebar__group"> -->
+				<!-- <h2>Network</h2>
 				<button class="side-link" type="button" [class.is-active]="activePanel === 'network'" (click)="setPanel('network')">
 					<span class="dot"></span>
 					Connect with Engineer
 				</button>
-
-				<div class="sidebar__divider"></div>
-
-				<h2>Accounts</h2>
-				<button class="side-link" [class.is-active]="activePanel === 'accounts'" (click)="setPanel('accounts')">
+				<button class="side-link" type="button" [class.is-active]="activePanel === 'chat'" (click)="setPanel('chat')">
 					<span class="dot"></span>
-					Accounts
+					Chat with Engineer
 				</button>
-				<button class="side-link" [class.is-active]="activePanel === 'pending'" (click)="setPanel('pending')">
-					<span class="dot"></span>
-					Pending
-				</button>
-				<button class="side-link">
-					<span class="dot"></span>
-					Accounts
-				</button>
-
-				<div class="sidebar__divider"></div>
+				
+				<div class="sidebar__divider"></div> -->
 
 				<h2>Sessions</h2>
-				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'all'" (click)="setSessionFilter('all')">
+				<button class="side-link" type="button" [class.is-active]="activePanel === 'network'" (click)="setPanel('network')">
 					<span class="dot"></span>
-					All Sessions
+					Session
 				</button>
-				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'engineer'" (click)="setSessionFilter('engineer')">
+				<button class="side-link" type="button" [class.is-active]="activePanel === 'chat'" (click)="setPanel('chat')">
 					<span class="dot"></span>
-					Engineer Sessions
+					Chat with Engineer
 				</button>
-				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'user'" (click)="setSessionFilter('user')">
-					<span class="dot"></span>
-					User Sessions
-				</button>
+
+				
 			</div>
 		</aside>
 
 		<main class="content" [class.content--network]="activePanel === 'network'">
-			<div class="content__header" *ngIf="activePanel !== 'network'">
+			<!-- <div class="content__header" *ngIf="activePanel !== 'network'">
 				<div class="pill">{{ panelPillLabel }}</div>
 				<h2>{{ panelHeaderTitle }}</h2>
-			</div>
+			</div> -->
+
+			<!-- Chat View -->
+			<section class="chat-view" *ngIf="activePanel === 'chat'">
+				<aside class="chat-sidebar">
+					<div class="chat-sidebar__header">
+						<span>Messages</span>
+						<span class="chat-sidebar__count">12</span>
+						<button class="chat-sidebar__new">+</button>
+					</div>
+					<input class="chat-sidebar__search" type="text" placeholder="Search messages" />
+					<ul class="chat-sidebar__list">
+						<li class="chat-sidebar__item chat-sidebar__item--active">
+							<div class="chat-sidebar__avatar"></div>
+							<div class="chat-sidebar__meta">
+								<span class="chat-sidebar__name">Florencio Dorrance</span>
+								<span class="chat-sidebar__preview">woohoooo</span>
+							</div>
+							<span class="chat-sidebar__time">24m</span>
+						</li>
+						<li class="chat-sidebar__item">
+							<div class="chat-sidebar__avatar"></div>
+							<div class="chat-sidebar__meta">
+								<span class="chat-sidebar__name">Elmer Laverty</span>
+								<span class="chat-sidebar__preview">Haha oh man 🔥</span>
+							</div>
+							<span class="chat-sidebar__time">12m</span>
+						</li>
+						<li class="chat-sidebar__item">
+							<div class="chat-sidebar__avatar"></div>
+							<div class="chat-sidebar__meta">
+								<span class="chat-sidebar__name">Lavern Laboy</span>
+								<span class="chat-sidebar__preview">Haha that's terrifying 😂</span>
+							</div>
+							<span class="chat-sidebar__time">1h</span>
+						</li>
+						<li class="chat-sidebar__item">
+							<div class="chat-sidebar__avatar"></div>
+							<div class="chat-sidebar__meta">
+								<span class="chat-sidebar__name">Titus Kitamura</span>
+								<span class="chat-sidebar__preview">omg, this is amazing</span>
+							</div>
+							<span class="chat-sidebar__time">5h</span>
+						</li>
+						<li class="chat-sidebar__item">
+							<div class="chat-sidebar__avatar"></div>
+							<div class="chat-sidebar__meta">
+								<span class="chat-sidebar__name">Geoffrey Mott</span>
+								<span class="chat-sidebar__preview">aww 🥺</span>
+							</div>
+							<span class="chat-sidebar__time">2d</span>
+						</li>
+						<li class="chat-sidebar__item">
+							<div class="chat-sidebar__avatar"></div>
+							<div class="chat-sidebar__meta">
+								<span class="chat-sidebar__name">Alfonzo Schuessler</span>
+								<span class="chat-sidebar__preview">perfect!</span>
+							</div>
+							<span class="chat-sidebar__time">1m</span>
+						</li>
+					</ul>
+				</aside>
+				<section class="chat-main">
+					<header class="chat-main__header">
+						<div class="chat-main__user">
+							<div class="chat-main__avatar"></div>
+							<div>
+								<span class="chat-main__name">Florencio Dorrance</span>
+								<span class="chat-main__status">Online</span>
+							</div>
+						</div>
+						<button class="chat-main__call">Call</button>
+					</header>
+					<div class="chat-main__messages">
+					  <ng-container *ngFor="let msg of chatMessages">
+						<div class="chat-message" [ngClass]="msg.fromMe ? 'chat-message--right' : 'chat-message--left'">
+						  <div class="chat-message__avatar" *ngIf="!msg.fromMe"></div>
+						  <div class="chat-message__bubble">{{ msg.text }}</div>
+						  <div class="chat-message__avatar" *ngIf="msg.fromMe"></div>
+						</div>
+					  </ng-container>
+					</div>
+					<form class="chat-main__input">
+						<input type="text" placeholder="Type a message" />
+						<button type="submit" class="chat-main__send"></button>
+					</form>
+				</section>
+			</section>
 
 			<section class="network-panel" *ngIf="activePanel === 'network'">
 				<div class="map-placeholder">
-					<h2>Leaflet, Map<br />Area</h2>
+					<app-map-test></app-map-test>
 				</div>
 			</section>
 

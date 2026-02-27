@@ -17,6 +17,7 @@ import { DashboardPage } from './pages/dashboard-page/dashboard-page';
 import { RegistrationPage } from './pages/registration-page/registration-page';
 import { ProfilePage } from './pages/profile-page/profile-page';
 import { UserDashboardPage } from './pages/user-dashboard-page/user-dashboard-page'; // Ensure this path is correct
+import { MapTestComponent } from './components/map-test/map-test';
 
 @NgModule({
   declarations: [
@@ -27,7 +28,8 @@ import { UserDashboardPage } from './pages/user-dashboard-page/user-dashboard-pa
     DashboardPage,
     RegistrationPage,
     ProfilePage,
-    UserDashboardPage
+    UserDashboardPage,
+    MapTestComponent
   ],
   imports: [
     BrowserModule,

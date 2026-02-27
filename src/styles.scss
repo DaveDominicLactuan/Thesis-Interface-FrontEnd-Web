@@ -1,1 +1,10 @@
 /* You can add global styles to this file, and also import other style files */
+@import "leaflet/dist/leaflet.css";
+
+/* Remove default white gaps around the page and match dashboard background */
+html, body, app-root {
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	background: #fd973e00; /* matches .dashboard background color */
+}
