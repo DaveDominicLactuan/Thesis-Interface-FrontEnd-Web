@@ -1,0 +1,14 @@
+<div class="map-view">
+  <div #mapContainer class="map-container" role="region" aria-label="Map view"></div>
+
+  <div class="map-overlay" *ngIf="markerOverlayVisible">
+    <div class="map-overlay-panel">
+      <h4>Place Marker</h4>
+      <p *ngIf="pendingLatLng">Latitude: {{ pendingLatLng.lat }}, Longitude: {{ pendingLatLng.lng }}</p>
+      <div class="map-overlay-actions">
+        <button class="detail-button" type="button" (click)="placeMarker()">Place marker</button>
+        <button class="detail-button" type="button" (click)="markerOverlayVisible = false">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>

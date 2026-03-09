@@ -9,8 +9,11 @@ import { Auth3Service } from '../../services/auth3';
   styleUrl: './registration-page.scss',
 })
 export class RegistrationPage {
+  firstName = '';
+  lastName = '';
   email = '';
   password = '';
+  confirmPassword = '';
   error = '';
 
   constructor(private router: Router, private auth3: Auth3Service) {}

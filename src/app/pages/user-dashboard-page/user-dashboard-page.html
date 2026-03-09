@@ -15,7 +15,7 @@
 				<div class="sidebar-profile">
 					<div class="sidebar-profile__avatar" aria-hidden="true"></div>
 					<div class="sidebar-profile__meta">
-						<h3>John Does</h3>
+						<h3>{{ userProfile?.firstName }} {{ userProfile?.lastName }}</h3>
 						<p>RegularUser</p>
 					</div>
 				</div>
@@ -29,7 +29,7 @@
 					<span class="side-link__label">All chats</span>
 					<span class="side-link__badge">12</span>
 				</button>
-				<button class="side-link" [class.is-active]="activePanel === 'pending'" (click)="setPanel('pending')">
+				<button class="side-link"type="button" [class.is-active]="activePanel === 'unread'" (click)="setPanel('unread')">
 					<!-- <span class="dot"></span> -->
 					<img class="side-link__icon" src="/images/icons/allChatsIcon.png" alt="Unread chats" />
 					<span class="side-link__label">Unread chats</span>
@@ -55,7 +55,7 @@
 				<h2>Sessions</h2>
 				<button class="side-link" type="button" [class.is-active]="activePanel === 'network'" (click)="setPanel('network')">
 					<span class="dot"></span>
-					Session
+					Map
 				</button>
 				<button class="side-link" type="button" [class.is-active]="activePanel === 'chat'" (click)="setPanel('chat')">
 					<span class="dot"></span>
@@ -73,96 +73,139 @@
 			</div> -->
 
 			<!-- Chat View -->
-			<section class="chat-view" *ngIf="activePanel === 'chat'">
+			<section class="chat-view" *ngIf="activePanel === 'chat'" [class.chat-view--search-active]="searchActive">
 				<aside class="chat-sidebar">
-					<div class="chat-sidebar__header">
-						<span>Messages</span>
-						<span class="chat-sidebar__count">12</span>
-						<button class="chat-sidebar__new">+</button>
-					</div>
-					<input class="chat-sidebar__search" type="text" placeholder="Search messages" />
-					<ul class="chat-sidebar__list">
-						<li class="chat-sidebar__item chat-sidebar__item--active">
-							<div class="chat-sidebar__avatar"></div>
-							<div class="chat-sidebar__meta">
-								<span class="chat-sidebar__name">Florencio Dorrance</span>
-								<span class="chat-sidebar__preview">woohoooo</span>
-							</div>
-							<span class="chat-sidebar__time">24m</span>
-						</li>
-						<li class="chat-sidebar__item">
-							<div class="chat-sidebar__avatar"></div>
-							<div class="chat-sidebar__meta">
-								<span class="chat-sidebar__name">Elmer Laverty</span>
-								<span class="chat-sidebar__preview">Haha oh man 🔥</span>
-							</div>
-							<span class="chat-sidebar__time">12m</span>
-						</li>
-						<li class="chat-sidebar__item">
-							<div class="chat-sidebar__avatar"></div>
-							<div class="chat-sidebar__meta">
-								<span class="chat-sidebar__name">Lavern Laboy</span>
-								<span class="chat-sidebar__preview">Haha that's terrifying 😂</span>
-							</div>
-							<span class="chat-sidebar__time">1h</span>
-						</li>
-						<li class="chat-sidebar__item">
-							<div class="chat-sidebar__avatar"></div>
-							<div class="chat-sidebar__meta">
-								<span class="chat-sidebar__name">Titus Kitamura</span>
-								<span class="chat-sidebar__preview">omg, this is amazing</span>
-							</div>
-							<span class="chat-sidebar__time">5h</span>
-						</li>
-						<li class="chat-sidebar__item">
-							<div class="chat-sidebar__avatar"></div>
-							<div class="chat-sidebar__meta">
-								<span class="chat-sidebar__name">Geoffrey Mott</span>
-								<span class="chat-sidebar__preview">aww 🥺</span>
-							</div>
-							<span class="chat-sidebar__time">2d</span>
-						</li>
-						<li class="chat-sidebar__item">
-							<div class="chat-sidebar__avatar"></div>
-							<div class="chat-sidebar__meta">
-								<span class="chat-sidebar__name">Alfonzo Schuessler</span>
-								<span class="chat-sidebar__preview">perfect!</span>
-							</div>
-							<span class="chat-sidebar__time">1m</span>
-						</li>
-					</ul>
+										<div class="chat-sidebar__header">
+												<span>Messages</span>
+												<span class="chat-sidebar__count">{{ (filteredEngineers$ | async)?.length || 0 }}</span>
+												<div style="display:flex;gap:8px;align-items:center;">
+													<button class="chat-sidebar__new">+</button>
+												</div>
+										</div>
+										<div class="chat-sidebar__search-wrapper">
+											<input
+												class="chat-sidebar__search"
+												type="text"
+												[placeholder]="searchPlaceholder"
+												(input)="onSearch($event.target.value)"
+												(focus)="onSearchFocus()"
+											/>
+											<button class="chat-sidebar__clear" *ngIf="searchActive" (click)="closeChatView()">✕</button>
+										</div>
+
+										<ul class="chat-sidebar__list">
+											<ng-container *ngIf="searchActive; else chatsList">
+												<li class="chat-sidebar__item" *ngFor="let user of (filteredEngineers$ | async)" (click)="openChatWithUser(user)">
+													<div class="chat-sidebar__avatar"></div>
+													<div class="chat-sidebar__meta">
+														<span class="chat-sidebar__name">{{ getFullName(user) }}</span>
+														<span class="chat-sidebar__preview">{{ user.email || 'Engineer' }}</span>
+													</div>
+													<span class="chat-sidebar__time"></span>
+												</li>
+											</ng-container>
+
+											<ng-template #chatsList>
+												<ng-container *ngIf="chats && chats.length; else defaultList">
+													<li class="chat-sidebar__item" *ngFor="let c of chats" (click)="openChatFromList(c)">
+														<div class="chat-sidebar__avatar"></div>
+														<div class="chat-sidebar__meta">
+															<span class="chat-sidebar__name">{{ c.name || c.chatId }}</span>
+															<span class="chat-sidebar__preview">{{ c.lastMessage || '' }}</span>
+														</div>
+														<span class="chat-sidebar__time">{{ c.timestamp ? (c.timestamp.toDate ? (c.timestamp.toDate() | date:'short') : c.timestamp) : '' }}</span>
+													</li>
+												</ng-container>
+
+												<ng-template #defaultList>
+													<li class="chat-sidebar__item chat-sidebar__item--active">
+														<div class="chat-sidebar__avatar"></div>
+														<div class="chat-sidebar__meta">
+															<span class="chat-sidebar__name">Florencio Dorrance</span>
+															<span class="chat-sidebar__preview">woohoooo</span>
+														</div>
+														<span class="chat-sidebar__time">24m</span>
+													</li>
+													<li class="chat-sidebar__item">
+														<div class="chat-sidebar__avatar"></div>
+														<div class="chat-sidebar__meta">
+															<span class="chat-sidebar__name">Elmer Laverty</span>
+															<span class="chat-sidebar__preview">Haha oh man 🔥</span>
+														</div>
+														<span class="chat-sidebar__time">12m</span>
+													</li>
+													<li class="chat-sidebar__item">
+														<div class="chat-sidebar__avatar"></div>
+														<div class="chat-sidebar__meta">
+															<span class="chat-sidebar__name">Lavern Laboy</span>
+															<span class="chat-sidebar__preview">Haha that's terrifying 😂</span>
+														</div>
+														<span class="chat-sidebar__time">1h</span>
+													</li>
+													<li class="chat-sidebar__item">
+														<div class="chat-sidebar__avatar"></div>
+														<div class="chat-sidebar__meta">
+															<span class="chat-sidebar__name">Titus Kitamura</span>
+															<span class="chat-sidebar__preview">omg, this is amazing</span>
+														</div>
+														<span class="chat-sidebar__time">5h</span>
+													</li>
+												</ng-template>
+											</ng-template>
+										</ul>
 				</aside>
-				<section class="chat-main">
-					<header class="chat-main__header">
-						<div class="chat-main__user">
-							<div class="chat-main__avatar"></div>
-							<div>
-								<span class="chat-main__name">Florencio Dorrance</span>
-								<span class="chat-main__status">Online</span>
-							</div>
-						</div>
-						<button class="chat-main__call">Call</button>
-					</header>
-					<div class="chat-main__messages">
-					  <ng-container *ngFor="let msg of chatMessages">
-						<div class="chat-message" [ngClass]="msg.fromMe ? 'chat-message--right' : 'chat-message--left'">
-						  <div class="chat-message__avatar" *ngIf="!msg.fromMe"></div>
-						  <div class="chat-message__bubble">{{ msg.text }}</div>
-						  <div class="chat-message__avatar" *ngIf="msg.fromMe"></div>
-						</div>
-					  </ng-container>
-					</div>
-					<form class="chat-main__input">
-						<input type="text" placeholder="Type a message" />
-						<button type="submit" class="chat-main__send"></button>
-					</form>
-				</section>
+								<section class="chat-main">
+										<header class="chat-main__header">
+											<div class="chat-main__user">
+												<div class="chat-main__avatar"></div>
+												<div>
+													<span class="chat-main__name">{{ activeChat?.name || 'Select a chat' }}</span>
+													<span class="chat-main__status">
+													  <span class="presence-dot" [class.online]="activeChatPresence?.online"></span>
+													  <span class="chat-main__typing" *ngIf="isOtherUserTyping">Typing...</span>
+													  <span *ngIf="!isOtherUserTyping && activeChatPresence?.online">Online</span>
+													  <span *ngIf="!isOtherUserTyping && !activeChatPresence?.online">Last seen: {{ activeChatPresence?.lastSeen?.toDate ? (activeChatPresence.lastSeen.toDate() | date:'short') : (activeChatPresence?.lastSeen || '') }}</span>
+													</span>
+												</div>
+											</div>
+											<button class="chat-main__call">Call</button>
+										</header>
+										<div class="chat-main__messages" #messagesContainer>
+											<ng-container *ngIf="messages && messages.length; else demoMsgs">
+												<ng-container *ngFor="let msg of messages">
+													<div class="chat-message" [ngClass]="msg.senderId === (auth3.getCurrentUser()?.uid || '') ? 'chat-message--right' : 'chat-message--left'">
+														<div class="chat-message__avatar" *ngIf="msg.senderId !== (auth3.getCurrentUser()?.uid || '')"></div>
+														<div class="chat-message__bubble">{{ msg.text }}</div>
+														<div class="chat-message__meta">
+														  <span class="chat-message__time">{{ msg.timestamp?.toDate ? (msg.timestamp.toDate() | date:'shortTime') : '' }}</span>
+														  <ng-container *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')">
+															<span class="chat-message__receipt">{{ msg.isRead ? '✓✓' : (isMessageDelivered(msg) ? '✓✓' : '✓') }}</span>
+															<span class="chat-message__status-label" [class.is-read]="msg.isRead">{{ getMessageStatusLabel(msg) }}</span>
+														  </ng-container>
+														</div>
+														<div class="chat-message__avatar" *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')"></div>
+													</div>
+												</ng-container>
+											</ng-container>
+											<ng-template #demoMsgs>
+												<ng-container *ngFor="let msg of chatMessages">
+													<div class="chat-message" [ngClass]="msg.fromMe ? 'chat-message--right' : 'chat-message--left'">
+														<div class="chat-message__avatar" *ngIf="!msg.fromMe"></div>
+														<div class="chat-message__bubble">{{ msg.text }}</div>
+														<div class="chat-message__avatar" *ngIf="msg.fromMe"></div>
+													</div>
+												</ng-container>
+											</ng-template>
+										</div>
+										<form class="chat-main__input" (submit)="sendMessage($event)">
+												<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
+												<button type="submit" class="chat-main__send"></button>
+										</form>
+								</section>
 			</section>
 
 			<section class="network-panel" *ngIf="activePanel === 'network'">
-				<div class="map-placeholder">
-					<app-map-test></app-map-test>
-				</div>
+				<app-leaflet-map></app-leaflet-map>
 			</section>
 
 			<ng-container *ngIf="userProfiles$ | async as userProfiles">

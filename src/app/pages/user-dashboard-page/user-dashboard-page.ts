@@ -1,6 +1,8 @@
-import { Component } from '@angular/core';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { Observable, tap } from 'rxjs';
+import { Component, OnDestroy, ViewChild, ElementRef } from '@angular/core';
+import { Firestore, collection, collectionData, doc, getDoc } from '@angular/fire/firestore';
+import { Observable, tap, BehaviorSubject, combineLatest, map, Subscription } from 'rxjs';
+import { ChatService, Chat, Message, TypingState } from '../../services/chat.service';
+import { Auth3Service } from '../../services/auth3';
 import { Timestamp } from 'firebase/firestore';
 
 type UserProfile = {
@@ -57,15 +59,44 @@ type SessionImageAsset = {
   styleUrl: './user-dashboard-page.scss',
 })
 export class UserDashboardPage {
-  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'sessions' = 'network';
+  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' = 'network';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   userProfiles$: Observable<UserProfile[]>;
   pendingAccounts$: Observable<PendingAccount[]>;
   sessionImages$: Observable<SessionImage[]>;
   sessionAssets$: Observable<SessionImageAsset[]>;
+  // engineers-only streams and search state
+  engineers$: Observable<UserProfile[]>;
+  filteredEngineers$: Observable<UserProfile[]>;
+  private searchTerm$ = new BehaviorSubject<string>('');
+  searchPlaceholder = 'Search messages';
+  placeholderUsers: UserProfile[] = [
+    { firstName: 'Florencio', lastName: 'Dorrance', email: 'florencio@example.com', role: 'engineer' },
+    { firstName: 'Elmer', lastName: 'Laverty', email: 'elmer@example.com', role: 'engineer' },
+    { firstName: 'Titus', lastName: 'Kitamura', email: 'titus@example.com', role: 'engineer' }
+  ];
   selectedSession: SessionImage | null = null;
   selectedPendingAccount: PendingAccount | null = null;
+  // whether the search UI is active (changes layout to show search results)
+  searchActive = false;
+  // chat state
+  chats: Chat[] = [];
+  chatsSub?: Subscription;
+  messages: Message[] = [];
+  messagesSub?: Subscription;
+  presenceSub?: Subscription;
+  typingSub?: Subscription;
+  currentChatId: string | null = null;
+  activeChat: { id?: string; name?: string; } | null = null;
+  messageText = '';
+  activeChatPresence: any = null;
+  isOtherUserTyping = false;
+  private typingDebounceTimeoutId?: ReturnType<typeof setTimeout>;
+  private readonly typingDebounceMs = 220;
+  userProfile: any = null;
+
+  @ViewChild('messagesContainer') private messagesContainer?: ElementRef<HTMLElement>;
 
   // Demo chat messages for Messenger-like chat
   chatMessages = [
@@ -80,7 +111,7 @@ export class UserDashboardPage {
     { text: 'Haha that\'s terrifying 😂', fromMe: true },
   ];
 
-  constructor(private firestore: Firestore) {
+  constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service) {
     const usersRef = collection(this.firestore, 'users');
     this.userProfiles$ = (collectionData(usersRef, { idField: 'id' }) as Observable<UserProfile[]>).pipe(
       tap({
@@ -140,6 +171,44 @@ export class UserDashboardPage {
         }
       })
     );
+
+    // derive engineers-only stream and filtered view based on search term
+    this.engineers$ = this.userProfiles$.pipe(
+      map((users) => (users || []).filter((u) => (u.role || '').toString().toLowerCase() === 'engineer'))
+    );
+
+    this.filteredEngineers$ = combineLatest([this.engineers$, this.searchTerm$]).pipe(
+      map(([engineers, term]) => {
+        const q = (term || '').trim().toLowerCase();
+        if (!q) {
+          return (engineers && engineers.length) ? engineers : this.placeholderUsers;
+        }
+
+        return (engineers || []).filter((u) => {
+          const fn = (u.firstName || '').toLowerCase();
+          const ln = (u.lastName || '').toLowerCase();
+          const em = (u.email || '').toLowerCase();
+          const full = `${fn} ${ln}`.trim();
+          return full.includes(q) || fn.includes(q) || ln.includes(q) || em.includes(q);
+        });
+      })
+    );
+
+  }
+
+  async ngOnInit() {
+    try {
+      this.userProfile = await this.auth3.getUserProfile();
+      console.log('[DashboardPage] User profile loaded:', this.userProfile);
+    } catch (e) {
+      this.userProfile = null;
+      console.error(' Error [DashboardPage] User profile loaded:', this.userProfile);
+    }
+
+    const currentUser = this.auth3.getCurrentUser();
+    if (!currentUser) return;
+
+    this.loadUserChats(currentUser.uid);
   }
 
   getFullName(profile: UserProfile) {
@@ -171,6 +240,71 @@ export class UserDashboardPage {
     }
 
     return this.requestedTimePlaceholder;
+  }
+
+  private composeUserDisplayName(user: Partial<UserProfile> | null | undefined): string {
+    if (!user) {
+      return '';
+    }
+
+    const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim();
+    return fullName || user.email || '';
+  }
+
+  private resolveTimestampToMillis(timestamp: any): number {
+    if (!timestamp) {
+      return 0;
+    }
+
+    if (typeof timestamp?.toMillis === 'function') {
+      return timestamp.toMillis();
+    }
+
+    if (typeof timestamp?.seconds === 'number') {
+      return timestamp.seconds * 1000;
+    }
+
+    if (timestamp instanceof Date) {
+      return timestamp.getTime();
+    }
+
+    if (typeof timestamp === 'number') {
+      return timestamp;
+    }
+
+    if (typeof timestamp === 'string') {
+      const parsed = new Date(timestamp).getTime();
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+
+    return 0;
+  }
+
+  private async hydrateChatsForDisplay(rawChats: Chat[], currentUid: string): Promise<Chat[]> {
+    const hydratedChats = await Promise.all(
+      (rawChats || []).map(async (chat) => {
+        const otherUserId = (chat.participants || []).find((participantId) => participantId !== currentUid) || '';
+        let chatName = (chat.name || '').trim();
+
+        if (!chatName && otherUserId) {
+          try {
+            const otherParticipant = await this.chatService.getOtherParticipant(chat.chatId, currentUid);
+            chatName = this.composeUserDisplayName(otherParticipant) || otherParticipant?.name || otherUserId;
+          } catch {
+            chatName = otherUserId;
+          }
+        }
+
+        return {
+          ...chat,
+          name: chatName || chat.chatId,
+        };
+      })
+    );
+
+    return hydratedChats.sort(
+      (a, b) => this.resolveTimestampToMillis(b.timestamp) - this.resolveTimestampToMillis(a.timestamp)
+    );
   }
 
   getSessionAvatarImage(session: SessionImage) {
@@ -218,6 +352,243 @@ export class UserDashboardPage {
     this.selectedPendingAccount = null;
   }
 
+  onSearch(value: string) {
+    const v = (value || '').toString();
+    this.searchTerm$.next(v);
+    this.searchActive = !!v.trim();
+  }
+
+  onSearchFocus() {
+    this.searchActive = true;
+  }
+
+  onMessageDraftChange(value: string): void {
+    const draft = (value || '').toString();
+    this.messageText = draft;
+    const hasDraft = draft.trim().length > 0;
+
+    if (this.typingDebounceTimeoutId) {
+      clearTimeout(this.typingDebounceTimeoutId);
+    }
+
+    this.typingDebounceTimeoutId = setTimeout(() => {
+      this.updateTypingState(hasDraft).catch((error) => {
+        console.warn('[DashboardPage] Debounced typing update failed:', error);
+      });
+    }, hasDraft ? this.typingDebounceMs : 0);
+  }
+
+  onMessageInputBlur(): void {
+    this.updateTypingState(false).catch((error) => {
+      console.warn('[DashboardPage] Failed to clear typing state on blur:', error);
+    });
+  }
+
+  isMessageDelivered(message: Message): boolean {
+    return Boolean(message?.deliveredAt || message?.timestamp);
+  }
+
+  getMessageStatusLabel(message: Message): 'Sent' | 'Delivered' | 'Read' {
+    if (message?.isRead) {
+      return 'Read';
+    }
+
+    if (this.isMessageDelivered(message)) {
+      return 'Delivered';
+    }
+
+    return 'Sent';
+  }
+
+  closeChatView() {
+    // If search is active, clear it and return to default sidebar layout.
+    if (this.searchActive) {
+      this.searchTerm$.next('');
+      this.searchActive = false;
+      return;
+    }
+
+    // otherwise close the chat panel
+    this.setPanel('network');
+  }
+
+  private loadUserChats(currentUid?: string) {
+    const uid = currentUid || this.auth3.getCurrentUser()?.uid || null;
+    if (!uid) return;
+
+    try { this.chatsSub?.unsubscribe(); } catch {}
+
+    this.chatsSub = this.chatService.getUserChats(uid).subscribe((rawChats) => {
+      this.hydrateChatsForDisplay(rawChats || [], uid)
+        .then((hydratedChats) => {
+          this.chats = hydratedChats;
+        })
+        .catch((error) => {
+          console.warn('[DashboardPage] failed to hydrate chat previews:', error);
+          this.chats = (rawChats || []).map((chat) => ({
+            ...chat,
+            name: chat.name || chat.chatId,
+          }));
+        });
+    });
+  }
+
+  async openChatFromList(chat: Chat) {
+    if (!chat || !chat.chatId) return;
+    this.currentChatId = chat.chatId;
+
+    // attempt to resolve other participant for display
+    const uid = this.auth3.getCurrentUser()?.uid || '';
+    const other = (chat.participants || []).find((p) => p !== uid) || null;
+    if (other) {
+      try {
+        const userDoc = await getDoc(doc(this.firestore, 'users', other));
+        const data = userDoc.exists() ? (userDoc.data() as any) : null;
+        const resolvedName = data ? `${data.firstName || ''} ${data.lastName || ''}`.trim() : '';
+        this.activeChat = { id: other, name: resolvedName || chat.name || other };
+      } catch (e) {
+        this.activeChat = { id: other, name: chat.name || other };
+      }
+    }
+
+    if (this.messagesSub) this.messagesSub.unsubscribe();
+    if (this.presenceSub) this.presenceSub.unsubscribe();
+    if (this.typingSub) this.typingSub.unsubscribe();
+    this.isOtherUserTyping = false;
+
+    this.messagesSub = this.chatService.getMessages(this.currentChatId).subscribe(async (msgs) => {
+      this.messages = msgs || [];
+      // scroll and mark as read for incoming messages
+      setTimeout(() => this.scrollToBottom(), 50);
+      const uid = this.auth3.getCurrentUser()?.uid || '';
+      if (this.currentChatId && uid) {
+        const unread = this.messages.filter((msg) => !msg.isRead && msg.senderId !== uid && !!msg.id);
+        for (const msg of unread) {
+          try {
+            await this.chatService.markMessageAsRead(this.currentChatId, msg.id!);
+          } catch (e) {
+            console.warn('[DashboardPage] markMessageAsRead failed', e);
+          }
+        }
+      }
+    });
+
+    if (this.currentChatId && uid) {
+      this.subscribeToTypingState(this.currentChatId, uid);
+    }
+
+    // observe presence of other participant
+    if (other) {
+      this.presenceSub = this.chatService.observeUserPresence(other).subscribe((p) => {
+        this.activeChatPresence = p || null;
+      });
+    }
+  }
+
+  async openChatWithUser(user: UserProfile) {
+    const currentUid = this.auth3.getCurrentUser()?.uid || '';
+    if (!currentUid) return;
+    if (!user?.id) {
+      console.warn('[DashboardPage] cannot start chat: user has no id', user);
+      return;
+    }
+
+    const chat = await this.chatService.createOrEnsureChat(currentUid, user.id || '');
+    await this.openChatFromList(chat);
+    this.activeChat = { id: user.id, name: this.getFullName(user) };
+    // observe presence for this user
+    if (user.id) {
+      if (this.presenceSub) this.presenceSub.unsubscribe();
+      this.presenceSub = this.chatService.observeUserPresence(user.id).subscribe((p) => {
+        this.activeChatPresence = p || null;
+      });
+    }
+    // set self presence online
+    const self = this.auth3.getCurrentUser()?.uid || '';
+    if (self) this.chatService.setUserPresence(self, true).catch(() => {});
+  }
+
+  async sendMessage(event?: Event) {
+    if (event) event.preventDefault();
+    const text = (this.messageText || '').trim();
+    if (!text || !this.currentChatId) return;
+    const senderId = this.auth3.getCurrentUser()?.uid || '';
+    if (!senderId) return;
+    try {
+      if (this.typingDebounceTimeoutId) {
+        clearTimeout(this.typingDebounceTimeoutId);
+        this.typingDebounceTimeoutId = undefined;
+      }
+      await this.updateTypingState(false);
+      await this.chatService.sendMessage(this.currentChatId, { senderId, text });
+      this.messageText = '';
+      setTimeout(() => this.scrollToBottom(), 50);
+    } catch (e) {
+      console.error('[DashboardPage] sendMessage failed', e);
+    }
+  }
+
+  private subscribeToTypingState(chatId: string, currentUid: string): void {
+    try { this.typingSub?.unsubscribe(); } catch {}
+
+    this.typingSub = this.chatService.observeTyping(chatId).subscribe((typingStates: TypingState[]) => {
+      this.isOtherUserTyping = (typingStates || []).some(
+        (state) => state.userId !== currentUid && state.isTyping
+      );
+    });
+  }
+
+  private async updateTypingState(isTyping: boolean): Promise<void> {
+    const chatId = this.currentChatId;
+    const currentUid = this.auth3.getCurrentUser()?.uid || '';
+    if (!chatId || !currentUid) return;
+
+    try {
+      await this.chatService.setTypingState(chatId, currentUid, isTyping);
+    } catch (error) {
+      console.warn('[DashboardPage] Unable to update typing state:', error);
+    }
+  }
+
+  private async resetTypingStateForCurrentUser(): Promise<void> {
+    if (this.typingDebounceTimeoutId) {
+      clearTimeout(this.typingDebounceTimeoutId);
+      this.typingDebounceTimeoutId = undefined;
+    }
+
+    await this.updateTypingState(false);
+    this.isOtherUserTyping = false;
+  }
+
+  ngOnDestroy(): void {
+    try { this.chatsSub?.unsubscribe(); } catch {}
+    try { this.messagesSub?.unsubscribe(); } catch {}
+    try { this.presenceSub?.unsubscribe(); } catch {}
+    this.resetTypingStateForCurrentUser().catch(() => {});
+    try { this.typingSub?.unsubscribe(); } catch {}
+    this.typingSub = undefined;
+    if (this.typingDebounceTimeoutId) {
+      clearTimeout(this.typingDebounceTimeoutId);
+      this.typingDebounceTimeoutId = undefined;
+    }
+    // set self offline
+    try {
+      const self = this.auth3.getCurrentUser()?.uid || '';
+      if (self) this.chatService.setUserPresence(self, false).catch(() => {});
+    } catch {}
+  }
+
+  private scrollToBottom() {
+    try {
+      const el = this.messagesContainer?.nativeElement;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+
   finalizePendingAccount() {
     if (this.selectedPendingAccount) {
       console.log('[DashboardPage] finalize pending account:', this.selectedPendingAccount);
@@ -255,7 +626,13 @@ export class UserDashboardPage {
     return image.fileName || image.filename || image.name || image.originalName || 'Img file name';
   }
 
-  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'sessions') {
+  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions') {
+    if (this.activePanel === 'chat' && panel !== 'chat') {
+      this.resetTypingStateForCurrentUser().catch(() => {});
+      try { this.typingSub?.unsubscribe(); } catch {}
+      this.typingSub = undefined;
+    }
+
     this.activePanel = panel;
     if (panel !== 'sessions') {
       this.clearSelectedSession();

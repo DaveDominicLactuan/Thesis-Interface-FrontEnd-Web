@@ -1,37 +1,35 @@
 <section class="login">
 	<app-navbar></app-navbar>
 	<div class="card">
-		<h1>Login</h1>
+		<h1>Create your free Account</h1>
 
 		<form class="form" action="#" (ngSubmit)="login()">
+			<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+				<div>
+					<label for="firstName">First Name</label>
+					<input id="firstName" name="firstName" type="text" placeholder="Enter your First Name" [(ngModel)]="firstName" />
+				</div>
+
+				<div>
+					<label for="lastName">Last Name</label>
+					<input id="lastName" name="lastName" type="text" placeholder="Enter your Last Name" [(ngModel)]="lastName" />
+				</div>
+			</div>
+
 			<label for="email">Email</label>
-			<input
-				id="email"
-				type="email"
-				name="email"
-				placeholder="Enter your First Name"
-				[(ngModel)]="email"
-				required
-			/>
+			<input id="email" type="email" name="email" placeholder="Enter your Email" [(ngModel)]="email" required />
 
 			<label for="password">Password</label>
-			<input
-				id="password"
-				type="password"
-				name="password"
-				placeholder="Enter password"
-				[(ngModel)]="password"
-				required
-			/>
+			<input id="password" type="password" name="password" placeholder="Enter password" [(ngModel)]="password" required />
+
+			<label for="confirmPassword">Re-enter Password</label>
+			<input id="confirmPassword" type="password" name="confirmPassword" placeholder="Re-enter password" [(ngModel)]="confirmPassword" required />
 
 			<p class="helper" *ngIf="error">{{ error }}</p>
 
-			<p class="helper">
-				Dont have a account?
-				<a href="#">Register here</a>
-			</p>
-
-			<button type="submit">Sign in</button>
+			<div style="text-align:center;margin-top:12px;">
+				<button type="submit">Create Account</button>
+			</div>
 		</form>
 	</div>
 </section>

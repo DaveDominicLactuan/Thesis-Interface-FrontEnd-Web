@@ -15,6 +15,17 @@ export class LoginPage {
 
   constructor(private router: Router, private auth3: Auth3Service) {}
 
+  goToRegistration(event?: Event) {
+    console.log('routing called');
+    if (event && typeof event.preventDefault === 'function') event.preventDefault();
+    try {
+      this.router.navigateByUrl('/Registration');
+      console.log('[LoginPage] navigate to registration succeeded');
+    } catch (e) {
+      console.warn('[LoginPage] navigate to registration failed', e);
+    }
+  }
+
   async login() {
     this.error = '';
     try {
@@ -38,20 +49,27 @@ export class LoginPage {
         const userID = profile['userID'] || '';
         const username = (firstName && lastName) ? `${firstName} ${lastName}` : (email || '');
         const userRole = engineeringID ? 'engineer' : 'user';
+        const isAdmin = profile['isAdmin'] || false;
 
-        const userData = { username, userRole, firstName, lastName, engineeringID, email, userID };
+        const userData = { username, userRole, firstName, lastName, engineeringID, email, userID, isAdmin };
         try {
           localStorage.setItem('userData', JSON.stringify(userData));
         } catch {}
+
+        try {
+          localStorage.setItem('isLoggedIn', 'true');
+        } catch {}
+
+        if (isAdmin) {
+          console.log('[LoginPage] Navigating to Dashboard');
+          this.router.navigateByUrl('/Dashboard', { replaceUrl: true });
+        } else {
+          console.log('[LoginPage] Navigating to UserDashboard');
+          this.router.navigateByUrl('/UserDashboard', { replaceUrl: true });
+        }
       } catch (e) {
         console.warn('[LoginPage] getUserProfile failed; proceeding with fallback email only', e);
       }
-
-      try {
-        localStorage.setItem('isLoggedIn', 'true');
-      } catch {}
-
-      this.router.navigateByUrl('/Dashboard', { replaceUrl: true });
     } catch (err: any) {
       this.error = err?.message || 'Login failed';
       console.error('[LoginPage] login failed', err);
