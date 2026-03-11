@@ -59,7 +59,7 @@ type SessionImageAsset = {
   styleUrl: './user-dashboard-page.scss',
 })
 export class UserDashboardPage {
-  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' = 'network';
+  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' = 'network';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   userProfiles$: Observable<UserProfile[]>;
@@ -97,19 +97,6 @@ export class UserDashboardPage {
   userProfile: any = null;
 
   @ViewChild('messagesContainer') private messagesContainer?: ElementRef<HTMLElement>;
-
-  // Demo chat messages for Messenger-like chat
-  chatMessages = [
-    { text: 'omg, this is amazing', fromMe: false },
-    { text: 'perfect! ✅', fromMe: false },
-    { text: 'Wow, this is really epic', fromMe: false },
-    { text: 'How are you?', fromMe: true },
-    { text: 'just ideas for next time', fromMe: false },
-    { text: 'I\'ll be there in 2 mins ⏰', fromMe: false },
-    { text: 'woohoooo', fromMe: true },
-    { text: 'Haha oh man', fromMe: true },
-    { text: 'Haha that\'s terrifying 😂', fromMe: true },
-  ];
 
   constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service) {
     const usersRef = collection(this.firestore, 'users');
@@ -508,6 +495,25 @@ export class UserDashboardPage {
     if (self) this.chatService.setUserPresence(self, true).catch(() => {});
   }
 
+  async openChatWithUserFromMap(engineer: Partial<UserProfile>): Promise<void> {
+    if (!engineer?.id) {
+      console.warn('[DashboardPage] cannot open chat from map: selected engineer has no id', engineer);
+      return;
+    }
+
+    this.setPanel('chat');
+    this.searchTerm$.next('');
+    this.searchActive = false;
+
+    await this.openChatWithUser({
+      id: engineer.id,
+      firstName: engineer.firstName,
+      lastName: engineer.lastName,
+      email: engineer.email,
+      role: 'engineer'
+    });
+  }
+
   async sendMessage(event?: Event) {
     if (event) event.preventDefault();
     const text = (this.messageText || '').trim();
@@ -626,14 +632,11 @@ export class UserDashboardPage {
     return image.fileName || image.filename || image.name || image.originalName || 'Img file name';
   }
 
-  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions') {
-    if (this.activePanel === 'chat' && panel !== 'chat') {
-      this.resetTypingStateForCurrentUser().catch(() => {});
-      try { this.typingSub?.unsubscribe(); } catch {}
-      this.typingSub = undefined;
-    }
-
+  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map') {
     this.activePanel = panel;
+    if (panel !== 'chat') {
+      this.activeChat = null; // Clear active chat when switching panels
+    }
     if (panel !== 'sessions') {
       this.clearSelectedSession();
     }

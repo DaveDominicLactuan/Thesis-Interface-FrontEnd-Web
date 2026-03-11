@@ -27,13 +27,13 @@
 					<!-- <span class="dot"></span> -->
 					<img class="side-link__icon" src="/images/icons/allChatsIcon.png" alt="All chats" />
 					<span class="side-link__label">All chats</span>
-					<span class="side-link__badge">12</span>
+					<span class="side-link__badge">{{ chats.length || 0 }}</span>
 				</button>
 				<button class="side-link"type="button" [class.is-active]="activePanel === 'unread'" (click)="setPanel('unread')">
 					<!-- <span class="dot"></span> -->
-					<img class="side-link__icon" src="/images/icons/allChatsIcon.png" alt="Unread chats" />
+					<!-- <img class="side-link__icon" src="/images/icons/allChatsIcon.png" alt="Unread chats" />
 					<span class="side-link__label">Unread chats</span>
-					<span class="side-link__badge">3</span>
+					<span class="side-link__badge">3</span> -->
 				</button>
 			<!-- </div> -->
 
@@ -60,6 +60,10 @@
 				<button class="side-link" type="button" [class.is-active]="activePanel === 'chat'" (click)="setPanel('chat')">
 					<span class="dot"></span>
 					Chat with Engineer
+				</button>
+				<button class="side-link" type="button" [class.is-active]="activePanel === 'map'" (click)="setPanel('map')">
+					<span class="dot"></span>
+					Map View
 				</button>
 
 				
@@ -119,14 +123,14 @@
 
 												<ng-template #defaultList>
 													<li class="chat-sidebar__item chat-sidebar__item--active">
-														<div class="chat-sidebar__avatar"></div>
+														<!-- <div class="chat-sidebar__avatar"></div>
 														<div class="chat-sidebar__meta">
 															<span class="chat-sidebar__name">Florencio Dorrance</span>
 															<span class="chat-sidebar__preview">woohoooo</span>
 														</div>
-														<span class="chat-sidebar__time">24m</span>
+														<span class="chat-sidebar__time">24m</span> -->
 													</li>
-													<li class="chat-sidebar__item">
+													<!-- <li class="chat-sidebar__item">
 														<div class="chat-sidebar__avatar"></div>
 														<div class="chat-sidebar__meta">
 															<span class="chat-sidebar__name">Elmer Laverty</span>
@@ -149,17 +153,17 @@
 															<span class="chat-sidebar__preview">omg, this is amazing</span>
 														</div>
 														<span class="chat-sidebar__time">5h</span>
-													</li>
+													</li> -->
 												</ng-template>
 											</ng-template>
 										</ul>
 				</aside>
-								<section class="chat-main">
+								<section class="chat-main" *ngIf="activeChat">
 										<header class="chat-main__header">
 											<div class="chat-main__user">
 												<div class="chat-main__avatar"></div>
 												<div>
-													<span class="chat-main__name">{{ activeChat?.name || 'Select a chat' }}</span>
+													<span class="chat-main__name">{{ activeChat.name || 'Select a chat' }}</span>
 													<span class="chat-main__status">
 													  <span class="presence-dot" [class.online]="activeChatPresence?.online"></span>
 													  <span class="chat-main__typing" *ngIf="isOtherUserTyping">Typing...</span>
@@ -171,7 +175,7 @@
 											<button class="chat-main__call">Call</button>
 										</header>
 										<div class="chat-main__messages" #messagesContainer>
-											<ng-container *ngIf="messages && messages.length; else demoMsgs">
+											<ng-container *ngIf="messages && messages.length; else empty">
 												<ng-container *ngFor="let msg of messages">
 													<div class="chat-message" [ngClass]="msg.senderId === (auth3.getCurrentUser()?.uid || '') ? 'chat-message--right' : 'chat-message--left'">
 														<div class="chat-message__avatar" *ngIf="msg.senderId !== (auth3.getCurrentUser()?.uid || '')"></div>
@@ -187,17 +191,65 @@
 													</div>
 												</ng-container>
 											</ng-container>
-											<ng-template #demoMsgs>
-												<ng-container *ngFor="let msg of chatMessages">
-													<div class="chat-message" [ngClass]="msg.fromMe ? 'chat-message--right' : 'chat-message--left'">
-														<div class="chat-message__avatar" *ngIf="!msg.fromMe"></div>
-														<div class="chat-message__bubble">{{ msg.text }}</div>
-														<div class="chat-message__avatar" *ngIf="msg.fromMe"></div>
-													</div>
-												</ng-container>
+											<ng-template #empty>
+												<p class="empty-state">No messages yet.</p>
+												<div class="chat-main__input chat-main__input--empty">
+													<form (submit)="sendMessage($event)">
+														<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
+														<button type="submit" class="chat-main__send"></button>
+													</form>
+												</div>
 											</ng-template>
 										</div>
-										<form class="chat-main__input" (submit)="sendMessage($event)">
+										<form class="chat-main__input" *ngIf="messages && messages.length" (submit)="sendMessage($event)">
+												<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
+												<button type="submit" class="chat-main__send"></button>
+										</form>
+								</section>
+
+								<section *ngIf="!activeChat" class="chat-main__empty">
+									<!-- <p>Please select a user or engineer to start chatting.</p> -->
+									 <header class="chat-main__header">
+											<div class="chat-main__user">
+												<div class="chat-main__avatar"></div>
+												<div>
+													<span class="chat-main__name">{{ 'Select a chat' }}</span>
+													<span class="chat-main__status">
+													  <span class="presence-dot" [class.online]="activeChatPresence?.online"></span>
+													  <span class="chat-main__typing" *ngIf="isOtherUserTyping">Typing...</span>
+													  <span *ngIf="!isOtherUserTyping && activeChatPresence?.online">Online</span>
+													  <span *ngIf="!isOtherUserTyping && !activeChatPresence?.online">Last seen: {{ activeChatPresence?.lastSeen?.toDate ? (activeChatPresence.lastSeen.toDate() | date:'short') : (activeChatPresence?.lastSeen || '') }}</span>
+													</span>
+												</div>
+											</div>
+											<button class="chat-main__call">Call</button>
+										</header>
+										<div class="chat-main__messages" #messagesContainer>
+											<ng-container *ngIf="messages && messages.length; else empty">
+												<ng-container *ngFor="let msg of messages">
+													<div class="chat-message" [ngClass]="msg.senderId === (auth3.getCurrentUser()?.uid || '') ? 'chat-message--right' : 'chat-message--left'">
+														<div class="chat-message__avatar" *ngIf="msg.senderId !== (auth3.getCurrentUser()?.uid || '')"></div>
+														<div class="chat-message__bubble">{{ msg.text }}</div>
+														<div class="chat-message__meta">
+														  <span class="chat-message__time">{{ msg.timestamp?.toDate ? (msg.timestamp.toDate() | date:'shortTime') : '' }}</span>
+														  <ng-container *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')">
+															<span class="chat-message__receipt">{{ msg.isRead ? '✓✓' : (isMessageDelivered(msg) ? '✓✓' : '✓') }}</span>
+															<span class="chat-message__status-label" [class.is-read]="msg.isRead">{{ getMessageStatusLabel(msg) }}</span>
+														  </ng-container>
+														</div>
+														<div class="chat-message__avatar" *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')"></div>
+													</div>
+												</ng-container>
+											</ng-container>
+											<ng-template #empty>
+												<p class="empty-state">No messages yet.</p>
+											</ng-template>
+										</div>
+										<!-- <form class="chat-main__input" (submit)="sendMessage($event)">
+												<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
+												<button type="submit" class="chat-main__send"></button>
+										</form> -->
+										<form class="chat-main__input" *ngIf="messages && messages.length" (submit)="sendMessage($event)">
 												<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
 												<button type="submit" class="chat-main__send"></button>
 										</form>
@@ -205,7 +257,15 @@
 			</section>
 
 			<section class="network-panel" *ngIf="activePanel === 'network'">
-				<app-leaflet-map></app-leaflet-map>
+				<app-leaflet-map (engineerSelected)="openChatWithUserFromMap($event)"></app-leaflet-map>
+			</section>
+
+			<!-- New Section for Map -->
+			<section class="map-panel" *ngIf="activePanel === 'map'">
+				<div class="red-div">
+					<!-- <div class="blue-div"></div> -->
+					 
+				</div>
 			</section>
 
 			<ng-container *ngIf="userProfiles$ | async as userProfiles">

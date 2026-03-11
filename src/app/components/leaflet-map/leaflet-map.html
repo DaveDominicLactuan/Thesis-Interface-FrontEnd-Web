@@ -1,13 +1,59 @@
 <div class="map-view">
   <div #mapContainer class="map-container" role="region" aria-label="Map view"></div>
 
-  <div class="map-overlay" *ngIf="markerOverlayVisible">
-    <div class="map-overlay-panel">
-      <h4>Place Marker</h4>
-      <p *ngIf="pendingLatLng">Latitude: {{ pendingLatLng.lat }}, Longitude: {{ pendingLatLng.lng }}</p>
+  <button class="map-action" type="button" (click)="openMarkerCreationOverlay()">+ Marker</button>
+
+  <div class="map-overlay" *ngIf="markerOverlayVisible" (click)="closeMarkerCreationOverlay()">
+    <div class="map-overlay-panel" (click)="$event.stopPropagation()">
+      <h4>{{ markerOverlayTitle }}</h4>
+      <input
+        class="map-overlay-input"
+        type="number"
+        step="any"
+        placeholder="Longitude"
+        [value]="pendingLngInput"
+        (input)="onPendingLngInput($any($event.target).value)"
+      />
+      <input
+        class="map-overlay-input"
+        type="number"
+        step="any"
+        placeholder="Latitude"
+        [value]="pendingLatInput"
+        (input)="onPendingLatInput($any($event.target).value)"
+      />
+      <p class="map-overlay-message" *ngIf="markerOverlayMessage">{{ markerOverlayMessage }}</p>
       <div class="map-overlay-actions">
         <button class="detail-button" type="button" (click)="placeMarker()">Place marker</button>
-        <button class="detail-button" type="button" (click)="markerOverlayVisible = false">Cancel</button>
+        <button class="detail-button detail-button--secondary" type="button" (click)="closeMarkerCreationOverlay()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="map-overlay" *ngIf="markerSelectionOverlayVisible" (click)="closeMarkerSelectionOverlay()">
+    <div class="map-overlay-panel map-overlay-panel--selection" (click)="$event.stopPropagation()">
+      <h4>{{ markerSelectionTitle }}</h4>
+
+      <p class="map-overlay-hint" *ngIf="markerSelectionLoading">Loading engineers...</p>
+      <p class="map-overlay-hint" *ngIf="!markerSelectionLoading && markerSelectionError">{{ markerSelectionError }}</p>
+
+      <div class="marker-selection-list" *ngIf="!markerSelectionLoading && markerSelectionOptions.length">
+        <button
+          class="marker-selection-item"
+          type="button"
+          *ngFor="let engineer of markerSelectionOptions"
+          (click)="onSelectEngineerFromOverlay(engineer)"
+        >
+          <div class="marker-selection-avatar">{{ getEngineerInitials(engineer) }}</div>
+          <div class="marker-selection-meta">
+            <span class="marker-selection-name">{{ getEngineerDisplayName(engineer) }}</span>
+            <span class="marker-selection-contact">{{ getEngineerContact(engineer) }}</span>
+          </div>
+        </button>
+      </div>
+
+      <div class="map-overlay-actions">
+        <button class="detail-button detail-button--secondary" type="button" (click)="closeMarkerSelectionOverlay()">Close</button>
       </div>
     </div>
   </div>
