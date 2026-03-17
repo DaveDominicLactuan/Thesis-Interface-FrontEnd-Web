@@ -1,35 +1,285 @@
-<section class="login">
-	<app-navbar></app-navbar>
-	<div class="card">
-		<h1>Create your free Account</h1>
+<section class="registration">
+  <div class="registration__navbar">
+    <app-navbar></app-navbar>
+  </div>
 
-		<form class="form" action="#" (ngSubmit)="login()">
-			<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-				<div>
-					<label for="firstName">First Name</label>
-					<input id="firstName" name="firstName" type="text" placeholder="Enter your First Name" [(ngModel)]="firstName" />
-				</div>
+  <div class="registration__split">
+    <div class="left-panel">
+      <div
+        class="left-panel__placeholder"
+        [class.left-panel__placeholder--shifted]="currentStep === 1 || currentStep === 2 || currentStep === 3"
+        aria-hidden="true"
+      ></div>
+    </div>
 
-				<div>
-					<label for="lastName">Last Name</label>
-					<input id="lastName" name="lastName" type="text" placeholder="Enter your Last Name" [(ngModel)]="lastName" />
-				</div>
-			</div>
+    <div class="right-panel">
+      <div
+        class="right-panel__content"
+        [class.right-panel__content--step1]="currentStep === 1"
+        [class.right-panel__content--step2]="currentStep === 2"
+        [class.right-panel__content--step3]="currentStep === 3"
+      >
 
-			<label for="email">Email</label>
-			<input id="email" type="email" name="email" placeholder="Enter your Email" [(ngModel)]="email" required />
+        <!-- Step 0: Account type selection -->
+        <ng-container *ngIf="currentStep === 0">
+          <h1>Join Us!</h1>
+          <p class="subtitle">To begin using our tools, choose your type of account you'd be opening with us</p>
 
-			<label for="password">Password</label>
-			<input id="password" type="password" name="password" placeholder="Enter password" [(ngModel)]="password" required />
+          <button
+            type="button"
+            class="account-card"
+            [class.account-card--active]="selectedAccountType === 'individual'"
+            (click)="selectAccount('individual')"
+          >
+            <svg class="account-card__icon" viewBox="0 0 64 64" aria-hidden="true">
+              <path d="M32 5L54 20L46 54H18L10 20L32 5Z" fill="#2f73d6"></path>
+              <circle cx="32" cy="26" r="5" fill="#ffffff"></circle>
+              <path d="M25 40C25 36.7 27.7 34 31 34H33C36.3 34 39 36.7 39 40V42H25V40Z" fill="#ffffff"></path>
+            </svg>
 
-			<label for="confirmPassword">Re-enter Password</label>
-			<input id="confirmPassword" type="password" name="confirmPassword" placeholder="Re-enter password" [(ngModel)]="confirmPassword" required />
+            <span class="account-card__details">
+              <span class="account-card__title">Individual</span>
+              <span class="account-card__description">Personal account to manage all you activities.</span>
+            </span>
 
-			<p class="helper" *ngIf="error">{{ error }}</p>
+            <svg
+              class="account-card__arrow"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              *ngIf="selectedAccountType === 'individual'"
+            >
+              <path d="M8 5L15 12L8 19" fill="none" stroke="#2f73d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
 
-			<div style="text-align:center;margin-top:12px;">
-				<button type="submit">Create Account</button>
-			</div>
-		</form>
-	</div>
+          <button
+            type="button"
+            class="account-card"
+            [class.account-card--active]="selectedAccountType === 'business'"
+            (click)="selectAccount('business')"
+          >
+            <svg class="account-card__icon" viewBox="0 0 64 64" aria-hidden="true">
+              <path d="M32 5L54 20L46 54H18L10 20L32 5Z" fill="none" stroke="#2f73d6" stroke-width="2"></path>
+              <rect x="25" y="28" width="14" height="12" rx="1" fill="none" stroke="#2f73d6" stroke-width="2"></rect>
+              <path d="M29 28V24H35V28" fill="none" stroke="#2f73d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+
+            <span class="account-card__details">
+              <span class="account-card__title">Business</span>
+              <span class="account-card__description">Own or belong to a company, this is for you.</span>
+            </span>
+
+            <svg
+              class="account-card__arrow"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              *ngIf="selectedAccountType === 'business'"
+            >
+              <path d="M8 5L15 12L8 19" fill="none" stroke="#2f73d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+        </ng-container>
+
+        <!-- Step 1: Account credentials -->
+        <ng-container *ngIf="currentStep === 1">
+          <div class="step-header">
+            <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
+            <div class="step-indicator">
+              <span class="step-indicator__number">STEP 01/04</span>
+              <span class="step-indicator__label">Personal Info.</span>
+            </div>
+          </div>
+
+          <div class="step-form-container">
+            <h2 class="step-form__title">
+              Register {{ selectedAccountType === 'individual' ? 'Individual' : 'Business' }} Account!
+            </h2>
+            <p class="step-form__subtitle">For the purpose of industry regulation, your details are required.</p>
+
+            <form (ngSubmit)="proceedToNextStep()" #step1Form="ngForm">
+              <div class="form-field">
+                <label class="form-field__label" for="email">Email address*</label>
+                <input
+                  id="email"
+                  type="email"
+                  class="form-field__input"
+                  placeholder="Enter email address"
+                  [(ngModel)]="email"
+                  name="email"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="form-field__label" for="password">Create password*</label>
+                <div class="form-field__input-wrapper">
+                  <input
+                    id="password"
+                    [type]="showPassword ? 'text' : 'password'"
+                    class="form-field__input"
+                    placeholder="Enter password"
+                    [(ngModel)]="password"
+                    name="password"
+                    required
+                  />
+                  <button type="button" class="form-field__toggle" (click)="togglePasswordVisibility()">
+                    {{ showPassword ? 'Hide' : 'Show' }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-field">
+                <label class="form-field__label" for="confirmPassword">Confirm password*</label>
+                <div class="form-field__input-wrapper">
+                  <input
+                    id="confirmPassword"
+                    [type]="showConfirmPassword ? 'text' : 'password'"
+                    class="form-field__input"
+                    placeholder="Confirm password"
+                    [(ngModel)]="confirmPassword"
+                    name="confirmPassword"
+                    required
+                  />
+                  <button type="button" class="form-field__toggle" (click)="toggleConfirmPasswordVisibility()">
+                    {{ showConfirmPassword ? 'Hide' : 'Show' }}
+                  </button>
+                </div>
+              </div>
+
+              <button type="submit" class="register-btn">Proceed to next step</button>
+            </form>
+          </div>
+        </ng-container>
+
+        <!-- Step 2: Personal information -->
+        <ng-container *ngIf="currentStep === 2">
+          <div class="step-header">
+            <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
+            <div class="step-indicator">
+              <span class="step-indicator__number">STEP 02/04</span>
+              <span class="step-indicator__label">Personal Info.</span>
+            </div>
+          </div>
+
+          <div class="step-form-container">
+            <h2 class="step-form__title">
+              Register {{ selectedAccountType === 'individual' ? 'Individual' : 'Business' }} Account!
+            </h2>
+            <p class="step-form__subtitle">For the purpose of industry regulation, your details are required.</p>
+
+            <form (ngSubmit)="proceedToNextStep()" #step2Form="ngForm">
+              <div class="form-field">
+                <label class="form-field__label" for="firstName">Your first name*</label>
+                <input
+                  id="firstName"
+                  type="text"
+                  class="form-field__input"
+                  placeholder="Enter your first name"
+                  [(ngModel)]="firstName"
+                  name="firstName"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="form-field__label" for="lastName">Your last name*</label>
+                <input
+                  id="lastName"
+                  type="text"
+                  class="form-field__input"
+                  placeholder="Enter your last name"
+                  [(ngModel)]="lastName"
+                  name="lastName"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="form-field__label" for="engineerId">PRC* / Engineer ID</label>
+                <input
+                  id="engineerId"
+                  type="text"
+                  class="form-field__input"
+                  placeholder="Enter your PRC / Engineer ID"
+                  [(ngModel)]="engineerId"
+                  name="engineerId"
+                  required
+                />
+              </div>
+
+              <button type="submit" class="register-btn">Proceed to next step</button>
+            </form>
+          </div>
+        </ng-container>
+
+        <!-- Step 3: Contact and location -->
+        <ng-container *ngIf="currentStep === 3">
+          <div class="step-header">
+            <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
+            <div class="step-indicator">
+              <span class="step-indicator__number">STEP 03/04</span>
+              <span class="step-indicator__label">Personal Info.</span>
+            </div>
+          </div>
+
+          <div class="step-form-container">
+            <h2 class="step-form__title">Complete Your Profile!</h2>
+            <p class="step-form__subtitle">For the purpose of industry regulation, your details are required.</p>
+
+            <form (ngSubmit)="onRegister()" #step3Form="ngForm">
+              <div class="form-field">
+                <label class="form-field__label" for="phoneNumber">Phone number</label>
+                <div class="phone-field">
+                  <div class="phone-field__prefix" aria-hidden="true">
+                    <span class="phone-field__flag"></span>
+                    <span class="phone-field__code">+234</span>
+                    <span class="phone-field__caret"></span>
+                  </div>
+                  <input
+                    id="phoneNumber"
+                    type="tel"
+                    class="phone-field__input"
+                    placeholder="090912345567"
+                    [(ngModel)]="phoneNumber"
+                    name="phoneNumber"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="form-field">
+                <label class="form-field__label" for="officeAddress">Your address of your office</label>
+                <input
+                  id="officeAddress"
+                  type="text"
+                  class="form-field__input"
+                  placeholder="Please enter address"
+                  [(ngModel)]="officeAddress"
+                  name="officeAddress"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label class="form-field__label" for="officeMap">Choice the location of designated/choice of office</label>
+                <div id="officeMap" class="map-placeholder">
+                  <app-registration-leaflet-map
+                    [selectedLocation]="officeLocation"
+                    (locationSelected)="onOfficeLocationSelected($event)"
+                  ></app-registration-leaflet-map>
+                </div>
+                <p class="map-selection" *ngIf="officeLocation">
+                  Selected coordinates: {{ officeLocation.latitude | number: '1.6-6' }},
+                  {{ officeLocation.longitude | number: '1.6-6' }}
+                </p>
+              </div>
+
+              <button type="submit" class="register-btn">Proceed to next step</button>
+            </form>
+          </div>
+        </ng-container>
+
+      </div>
+    </div>
+  </div>
 </section>

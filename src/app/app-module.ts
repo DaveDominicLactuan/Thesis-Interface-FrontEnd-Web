@@ -19,6 +19,7 @@ import { ProfilePage } from './pages/profile-page/profile-page';
 import { UserDashboardPage } from './pages/user-dashboard-page/user-dashboard-page'; // Ensure this path is correct
 import { MapTestComponent } from './components/map-test/map-test';
 import { LeafletMapComponent } from './components/leaflet-map/leaflet-map';
+import { RegistrationLeafletMapComponent } from './components/registration-leaflet-map/registration-leaflet-map';
 
 @NgModule({
   declarations: [
@@ -31,7 +32,8 @@ import { LeafletMapComponent } from './components/leaflet-map/leaflet-map';
     ProfilePage,
     UserDashboardPage,
     MapTestComponent,
-    LeafletMapComponent
+    LeafletMapComponent,
+    RegistrationLeafletMapComponent
   ],
   imports: [
     BrowserModule,

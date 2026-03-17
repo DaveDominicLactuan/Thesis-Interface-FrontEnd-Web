@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
-import { Router } from '@angular/router';
-import { Auth3Service } from '../../services/auth3';
+import { RegistrationMapCoordinates } from '../../components/registration-leaflet-map/registration-leaflet-map';
+
+type AccountType = 'individual' | 'business';
 
 @Component({
   selector: 'app-registration-page',
@@ -9,55 +10,59 @@ import { Auth3Service } from '../../services/auth3';
   styleUrl: './registration-page.scss',
 })
 export class RegistrationPage {
-  firstName = '';
-  lastName = '';
-  email = '';
-  password = '';
-  confirmPassword = '';
-  error = '';
+  selectedAccountType: AccountType = 'individual';
+  currentStep: number = 0;
 
-  constructor(private router: Router, private auth3: Auth3Service) {}
+  // Step 1
+  email: string = '';
+  password: string = '';
+  confirmPassword: string = '';
+  showPassword: boolean = false;
+  showConfirmPassword: boolean = false;
 
-  async login() {
-    this.error = '';
-    try {
-      const email = this.email?.trim();
-      const password = this.password?.trim();
+  // Step 2
+  firstName: string = '';
+  lastName: string = '';
+  engineerId: string = '';
 
-      if (!email || !password) {
-        this.error = 'Email and password are required.';
-        return;
-      }
+  // Step 3
+  phoneNumber: string = '';
+  officeAddress: string = '';
+  officeLocation: RegistrationMapCoordinates | null = null;
 
-      await this.auth3.login(email, password);
-      console.log('[LoginPage] login succeeded');
+  selectAccount(type: AccountType): void {
+    this.selectedAccountType = type;
+    this.currentStep = 1;
+  }
 
-      try {
-        const profile = await this.auth3.getUserProfile();
-        const firstName = profile['firstName'] || '';
-        const lastName = profile['lastName'] || '';
-        const engineeringID = profile['engineeringID'] || '';
-        const profileEmail = profile['email'] || this.email;
-        const userID = profile['userID'] || '';
-        const username = (firstName && lastName) ? `${firstName} ${lastName}` : (profileEmail || '');
-        const userRole = engineeringID ? 'engineer' : 'user';
-
-        const userData = { username, userRole, firstName, lastName, engineeringID, email: profileEmail, userID };
-        try {
-          localStorage.setItem('userData', JSON.stringify(userData));
-        } catch {}
-      } catch (e) {
-        console.warn('[LoginPage] getUserProfile failed; proceeding with fallback email only', e);
-      }
-
-      try {
-        localStorage.setItem('isLoggedIn', 'true');
-      } catch {}
-
-      this.router.navigateByUrl('/Dashboard', { replaceUrl: true });
-    } catch (err: any) {
-      this.error = err?.message || 'Login failed';
-      console.error('[LoginPage] login failed', err);
+  goBack(): void {
+    if (this.currentStep > 0) {
+      this.currentStep--;
     }
+  }
+
+  proceedToNextStep(): void {
+    if (this.currentStep < 3) {
+      this.currentStep++;
+    }
+  }
+
+  togglePasswordVisibility(): void {
+    this.showPassword = !this.showPassword;
+  }
+
+  toggleConfirmPasswordVisibility(): void {
+    this.showConfirmPassword = !this.showConfirmPassword;
+  }
+
+  onOfficeLocationSelected(location: RegistrationMapCoordinates): void {
+    this.officeLocation = {
+      latitude: location.latitude,
+      longitude: location.longitude
+    };
+  }
+
+  onRegister(): void {
+    // Handle final registration submission
   }
 }

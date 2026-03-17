@@ -1,0 +1,34 @@
+<div class="registration-map">
+  <div class="registration-map__preview">
+    <div #previewMapContainer class="registration-map__preview-map" role="region" aria-label="Office location preview"></div>
+
+    <button
+      class="registration-map__preview-trigger"
+      type="button"
+      (click)="openPicker()"
+      aria-label="Open office location map picker"
+    ></button>
+
+    <p class="registration-map__preview-text">{{ currentLocationText }}</p>
+  </div>
+
+  <div class="registration-map__overlay" *ngIf="isPickerOpen" (click)="closePicker()">
+    <div class="registration-map__panel" (click)="$event.stopPropagation()">
+      <h4>Select office location</h4>
+      <p class="registration-map__panel-hint">Click anywhere on the map to place a marker and capture coordinates.</p>
+
+      <div #pickerMapContainer class="registration-map__picker-map" role="region" aria-label="Office location picker"></div>
+
+      <p class="registration-map__coords">{{ pendingLocationText }}</p>
+
+      <div class="registration-map__actions">
+        <button class="registration-map__button registration-map__button--secondary" type="button" (click)="closePicker()">
+          Cancel
+        </button>
+        <button class="registration-map__button" type="button" [disabled]="!pendingLocation" (click)="confirmLocation()">
+          Use this location
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

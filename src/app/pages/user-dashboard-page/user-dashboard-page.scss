@@ -527,15 +527,51 @@
 .chat-message__status-label.is-read {
 	color: #60a5fa;
 }
-.chat-main__call {
-	background: #eaf3fa;
-	color: #7aa2c4;
+.chat-main__actions {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 8px 10px;
+	border-radius: 4px;
+	background: #e3e3e300;
+	min-width: 120px;
+}
+
+.chat-main__action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
 	border: none;
-	border-radius: 8px;
-	padding: 8px 18px;
-	font-size: 16px;
-	font-weight: 700;
+	background: transparent;
+	border-radius: 6px;
 	cursor: pointer;
+	transition: background-color 0.2s ease;
+}
+
+.chat-main__action:hover {
+	background-color: rgba(255, 255, 255, 0.6);
+}
+
+.chat-main__action--call svg {
+	width: 23px;
+	height: 23px;
+	fill: #18cf44;
+}
+
+.chat-main__action--menu {
+	flex-direction: column;
+	gap: 3px;
+}
+
+.chat-main__action--menu span {
+	display: block;
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: #111111;
 }
 .chat-main__messages {
     flex: 1;

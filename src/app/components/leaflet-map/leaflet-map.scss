@@ -6,7 +6,7 @@
 .map-view {
   position: relative;
   width: 100%;
-  height: 78vh;
+  height: var(--leaflet-map-height, 78vh);
 }
 
 .map-container {
