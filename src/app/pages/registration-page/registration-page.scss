@@ -57,6 +57,26 @@
   width: min(470px, 100%);
 }
 
+.registration-alert {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.registration-alert--error {
+  background: rgba(124, 17, 25, 0.22);
+  border: 1px solid rgba(255, 164, 176, 0.58);
+  color: #ffe7eb;
+}
+
+.registration-alert--success {
+  background: rgba(12, 92, 61, 0.28);
+  border: 1px solid rgba(155, 255, 210, 0.55);
+  color: #e8fff3;
+}
+
 .right-panel__content--step1 {
   transform: translateY(-115px);
 }
@@ -358,6 +378,13 @@
   color: rgba(255, 255, 255, 0.9);
 }
 
+.field-error {
+  margin: 8px 2px 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #ffd6de;
+}
+
 .register-btn {
   margin-top: 32px;
   width: 100%;
@@ -378,6 +405,12 @@
 
   &:active {
     background: #1e4f9a;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.72;
+    background: #4c87dd;
   }
 }
 

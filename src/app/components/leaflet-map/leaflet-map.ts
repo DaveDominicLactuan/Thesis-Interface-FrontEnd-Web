@@ -1,6 +1,7 @@
 import { AfterViewInit, Component, ElementRef, EventEmitter, OnDestroy, Output, ViewChild } from '@angular/core';
 import { Firestore, collection, getDocs, query, where } from '@angular/fire/firestore';
 import * as L from 'leaflet';
+import { Auth3Service } from '../../services/auth3';
 
 type EngineerOption = {
   id: string;
@@ -25,6 +26,21 @@ type TestMarker = {
   longitude: number;
 };
 
+type UserOfficeLocationMarker = {
+  id: string;
+  markerId?: string;
+  userID?: string;
+  locationName?: string;
+  address?: string;
+  contactInfo?: string;
+  availableTime?: string;
+  unavailableTime?: string;
+  email?: string;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  createdAt?: unknown;
+};
+
 type MarkerTrigger = 'click' | 'touchend' | 'manual';
 
 @Component({
@@ -42,6 +58,8 @@ export class LeafletMapComponent implements AfterViewInit, OnDestroy {
   private markerSelectionSquare?: L.Rectangle;
   private readonly fallbackCoordinates: MapCoordinates = { latitude: 10.324849, longitude: 123.849164 };
   private readonly markerSquareHalfSideMeters = 120;
+  private officeLocationMarkersData: UserOfficeLocationMarker[] = [];
+  private officeLocationMapMarkers: L.Marker[] = [];
 
   private readonly testMarkers: TestMarker[] = [
     { id: 1, name: 'Test Marker A', latitude: 10.324849, longitude: 123.849164 },
@@ -64,7 +82,7 @@ export class LeafletMapComponent implements AfterViewInit, OnDestroy {
   markerSelectionError = '';
   markerSelectionOptions: EngineerOption[] = [];
 
-  constructor(private firestore: Firestore) {}
+  constructor(private firestore: Firestore, private auth3: Auth3Service) {}
 
   ngAfterViewInit(): void {
     setTimeout(() => {
@@ -75,6 +93,7 @@ export class LeafletMapComponent implements AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.markerOverlayVisible = false;
     this.markerSelectionOverlayVisible = false;
+    this.clearOfficeLocationMapMarkers();
 
     try {
       this.markerSelectionSquare?.remove();
@@ -385,6 +404,130 @@ export class LeafletMapComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  private parseCoordinate(value: unknown): number | null {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value;
+    }
+
+    if (typeof value === 'string') {
+      const parsed = Number.parseFloat(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+
+    return null;
+  }
+
+  private clearOfficeLocationMapMarkers(): void {
+    for (const marker of this.officeLocationMapMarkers) {
+      try {
+        marker.remove();
+      } catch {}
+    }
+
+    this.officeLocationMapMarkers = [];
+  }
+
+  private renderOfficeLocationMarkersFromStoredData(): void {
+    if (!this.map) {
+      return;
+    }
+
+    this.clearOfficeLocationMapMarkers();
+
+    for (const markerData of this.officeLocationMarkersData) {
+      const latitude = this.parseCoordinate(markerData.latitude);
+      const longitude = this.parseCoordinate(markerData.longitude);
+
+      if (
+        latitude === null
+        || longitude === null
+        || latitude < -90
+        || latitude > 90
+        || longitude < -180
+        || longitude > 180
+      ) {
+        continue;
+      }
+
+      const locationName = (markerData.locationName || '').trim() || 'Office Location';
+      const locationAddress = (markerData.address || '').trim();
+      const popupContent = locationAddress
+        ? `<strong>${locationName}</strong><br/>${locationAddress}`
+        : `<strong>${locationName}</strong>`;
+
+      const marker = L.marker([latitude, longitude])
+        .addTo(this.map)
+        .bindPopup(popupContent);
+
+      marker.on('click', () => {
+        console.log('[LeafletMap] userOfficeLocationMarker clicked:', markerData);
+      });
+
+      marker.on('touchend', () => {
+        console.log('[LeafletMap] userOfficeLocationMarker touched:', markerData);
+      });
+
+      this.officeLocationMapMarkers.push(marker);
+    }
+  }
+
+  private async loadUserOfficeLocationMarkersFromFirestore(): Promise<void> {
+    try {
+      const currentUserUid = this.auth3.getCurrentUser()?.uid || '';
+      if (!currentUserUid) {
+        this.officeLocationMarkersData = [];
+        this.renderOfficeLocationMarkersFromStoredData();
+        console.warn('[LeafletMap] Skipping userOfficeLocationMarker load because there is no authenticated user.');
+        return;
+      }
+
+      const officeMarkersRef = collection(this.firestore, 'userOfficeLocationMarker');
+      const officeMarkersQuery = query(officeMarkersRef, where('userID', '==', currentUserUid));
+      const snapshot = await getDocs(officeMarkersQuery);
+
+      const officeMarkers: UserOfficeLocationMarker[] = [];
+
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as Record<string, unknown>;
+        officeMarkers.push({
+          id: docSnap.id,
+          markerId: typeof data['markerId'] === 'string' ? data['markerId'] : undefined,
+          userID: typeof data['userID'] === 'string' ? data['userID'] : undefined,
+          locationName: typeof data['locationName'] === 'string' ? data['locationName'] : undefined,
+          address: typeof data['address'] === 'string' ? data['address'] : undefined,
+          contactInfo: typeof data['contactInfo'] === 'string' ? data['contactInfo'] : undefined,
+          availableTime: typeof data['availableTime'] === 'string' ? data['availableTime'] : undefined,
+          unavailableTime: typeof data['unavailableTime'] === 'string' ? data['unavailableTime'] : undefined,
+          email: typeof data['email'] === 'string' ? data['email'] : undefined,
+          latitude: (
+            typeof data['latitude'] === 'number'
+            || typeof data['latitude'] === 'string'
+            || data['latitude'] === null
+          )
+            ? (data['latitude'] as number | string | null)
+            : null,
+          longitude: (
+            typeof data['longitude'] === 'number'
+            || typeof data['longitude'] === 'string'
+            || data['longitude'] === null
+          )
+            ? (data['longitude'] as number | string | null)
+            : null,
+          createdAt: data['createdAt'],
+        });
+      });
+
+      this.officeLocationMarkersData = officeMarkers;
+      console.log('[LeafletMap] userOfficeLocationMarker collection loaded for current user:', {
+        userID: currentUserUid,
+        count: this.officeLocationMarkersData.length,
+      });
+      this.renderOfficeLocationMarkersFromStoredData();
+    } catch (error) {
+      console.error('[LeafletMap] Failed to load userOfficeLocationMarker collection:', error);
+    }
+  }
+
   private async initMap(): Promise<void> {
     const el = this.mapContainerRef?.nativeElement;
     if (!el) {
@@ -401,6 +544,7 @@ export class LeafletMapComponent implements AfterViewInit, OnDestroy {
       this.map.setView(center, 15);
       this.bindMapTapCapture();
       await this.markUserLocation(coordinates);
+      await this.loadUserOfficeLocationMarkersFromFirestore();
       return;
     }
 
@@ -414,6 +558,7 @@ export class LeafletMapComponent implements AfterViewInit, OnDestroy {
     this.bindMapTapCapture();
     await this.markUserLocation(coordinates);
     this.placeTestMarkers();
+    await this.loadUserOfficeLocationMarkersFromFirestore();
   }
 
   private fixLeafletIcons(): void {

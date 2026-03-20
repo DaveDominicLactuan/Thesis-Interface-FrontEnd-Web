@@ -3,6 +3,17 @@ import { Auth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signO
 import { Firestore, setDoc, serverTimestamp, doc, getDoc } from '@angular/fire/firestore';
 import { onAuthStateChanged, User } from 'firebase/auth';
 
+export type OfficeLocationPayload = {
+  email: string;
+  firstName: string;
+  lastName: string;
+  phoneNumber: string;
+  officeAddress: string;
+  latitude: number;
+  longitude: number;
+  accountType: string;
+};
+
 @Injectable({
   providedIn: 'root',
 })
@@ -29,11 +40,13 @@ export class Auth3Service {
       const uid = userCredential.user.uid;
 
       const payload = {
+        userID: uid,
         firstName,
         lastName,
         engineeringID,
         email,
         role: role || (engineeringID ? 'engineer' : 'user'),
+        isAdmin: false,
         createdAt: serverTimestamp()
       };
 
@@ -53,6 +66,34 @@ export class Auth3Service {
       if (code === 'auth/weak-password') throw new Error('The password is too weak (min 6 characters).');
       throw new Error(message);
     }
+  }
+
+  async saveOfficeLocation(userId: string, payload: OfficeLocationPayload): Promise<void> {
+    if (!userId) {
+      throw new Error('User id is required to save office location.');
+    }
+
+    if (!Number.isFinite(payload.latitude) || !Number.isFinite(payload.longitude)) {
+      throw new Error('Valid office latitude and longitude are required.');
+    }
+
+    const officeLocationPayload = {
+      userID: userId,
+      email: payload.email,
+      firstName: payload.firstName,
+      lastName: payload.lastName,
+      phoneNumber: payload.phoneNumber,
+      officeAddress: payload.officeAddress,
+      accountType: payload.accountType,
+      officeLocation: {
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+      },
+      createdAt: serverTimestamp(),
+    };
+
+    console.log('[Auth3Service] Writing office location payload:', officeLocationPayload);
+    await setDoc(doc(this.firestore, 'officeLocations', userId), officeLocationPayload);
   }
 
   async logout() {

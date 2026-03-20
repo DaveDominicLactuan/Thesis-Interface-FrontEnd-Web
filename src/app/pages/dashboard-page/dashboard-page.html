@@ -20,9 +20,9 @@
 					<span class="dot"></span>
 					Pending
 				</button>
-				<button class="side-link">
+				<button class="side-link" [class.is-active]="activePanel === 'officeLocation'" (click)="setPanel('officeLocation')">
 					<span class="dot"></span>
-					Accounts
+					Location/Office
 				</button>
 
 				<div class="sidebar__divider"></div>
@@ -133,8 +133,116 @@
 				</ng-container>
 			</ng-container>
 
-			<ng-container *ngIf="sessionImages$ | async as sessions">
-				<section class="session-grid" *ngIf="activePanel === 'sessions'">
+			<section class="office-panel" *ngIf="activePanel === 'officeLocation'">
+				<div class="office-panel__header">
+					<h2 class="office-panel__title">Office</h2>
+					<button class="office-panel__add" type="button" (click)="openAddOfficeModal()">
+						<span class="office-panel__add-icon">+</span>
+						Add new location/office
+					</button>
+				</div>
+				<ng-container *ngIf="officeMarkers$ | async as officeMarkers">
+					<div class="office-list" *ngIf="officeMarkers.length > 0; else noOfficeMarkers">
+						<article class="office-card" *ngFor="let office of officeMarkers">
+							<div class="office-card__avatar">
+								<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+									<circle cx="32" cy="32" r="32" fill="#90b4d4"/>
+									<circle cx="32" cy="26" r="10" fill="#fff" fill-opacity="0.85"/>
+									<ellipse cx="32" cy="52" rx="18" ry="12" fill="#fff" fill-opacity="0.75"/>
+								</svg>
+							</div>
+							<div class="office-card__info">
+								<div class="office-card__row">
+									<span class="office-card__label">Location Name</span>
+									<span class="office-card__value">{{ office.locationName || 'N/A' }}</span>
+								</div>
+								<div class="office-card__row">
+									<span class="office-card__label">Address</span>
+									<span class="office-card__value">{{ office.address || 'N/A' }}</span>
+								</div>
+								<div class="office-card__row">
+									<span class="office-card__label">Contact Info</span>
+									<span class="office-card__value">{{ office.contactInfo || 'N/A' }}</span>
+								</div>
+							</div>
+						</article>
+					</div>
+				</ng-container>
+				<ng-template #noOfficeMarkers>
+					<p class="office-list__empty">No offices found for your account yet.</p>
+				</ng-template>
+			</section>
+
+			<div class="add-office-overlay" *ngIf="showAddOfficeModal" (click)="closeAddOfficeModal()" aria-modal="true" role="dialog" aria-label="Add Address">
+				<div class="add-office-modal" (click)="$event.stopPropagation()">
+					<h2 class="add-office-modal__title">Add Address</h2>
+					<form class="add-office-form" (submit)="confirmAddOffice($event)">
+					<div class="add-office-form__container">
+						<!-- LEFT SECTION: ACCOUNT LIST -->
+						<div class="add-office-form__account-list">
+							<h3 class="add-office-form__section-title">Account List</h3>
+							<p *ngIf="!isOfficeAdmin">You can only add office details for your account.</p>
+							<ng-container *ngIf="userProfiles$ | async as userProfiles">
+								<div class="add-office-account-items">
+									<div
+										class="add-office-account-item"
+										*ngFor="let user of officeSelectableUsers(userProfiles)"
+										[class.is-selected]="selectedOfficeUserId === user.id"
+										(click)="selectOfficeUser(user.id)"
+									>
+										<div class="add-office-account-item__avatar"></div>
+										<div class="add-office-account-item__info">
+											<p class="add-office-account-item__name">{{ getFullName(user) }}</p>
+											<p class="add-office-account-item__email">{{ user.email || 'email' }}</p>
+										</div>
+									</div>
+								</div>
+							</ng-container>
+						</div>
+
+						<!-- RIGHT SECTION: FORM FIELDS -->
+						<div class="add-office-form__content">
+							<div class="add-office-form__row add-office-form__row--three">
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Location/Office Name:</label>
+									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.locationName" name="locationName" autocomplete="off" />
+								</div>
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Contact Info</label>
+									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.contactInfo" name="contactInfo" autocomplete="off" />
+								</div>
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Available Time:</label>
+									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.availableTime" name="availableTime" autocomplete="off" />
+								</div>
+							</div>
+
+							<div class="add-office-form__row add-office-form__row--three">
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Address</label>
+									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.address" name="address" autocomplete="off" />
+								</div>
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Email address <span class="add-office-form__optional">*Optional</span></label>
+									<input class="add-office-form__input" type="email" [(ngModel)]="newOfficeForm.email" name="email" autocomplete="off" />
+								</div>
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Unavailable Time:</label>
+									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.unavailableTime" name="unavailableTime" autocomplete="off" />
+								</div>
+							</div>
+
+							<p class="add-office-form__map-label">Use map below to plot office/location</p>
+							<div class="add-office-form__map">
+								<app-registration-leaflet-map (locationSelected)="onOfficeLocationSelected($event)"></app-registration-leaflet-map>
+							</div>
+							<button class="add-office-form__confirm" type="submit" [disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)" [attr.aria-disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)">Confirm Address</button>
+						</div>
+					</div>
+				</form>
+			</div>
+		</div>
+		<ng-container *ngIf="sessionImages$ | async as sessions">				<section class="session-grid" *ngIf="activePanel === 'sessions'">
 					<article
 						class="session-card"
 						*ngFor="let session of filteredSessions(sessions)"

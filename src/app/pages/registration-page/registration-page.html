@@ -19,6 +19,12 @@
         [class.right-panel__content--step2]="currentStep === 2"
         [class.right-panel__content--step3]="currentStep === 3"
       >
+        <div class="registration-alert registration-alert--error" *ngIf="registrationError">
+          {{ registrationError }}
+        </div>
+        <div class="registration-alert registration-alert--success" *ngIf="registrationSuccess">
+          {{ registrationSuccess }}
+        </div>
 
         <!-- Step 0: Account type selection -->
         <ng-container *ngIf="currentStep === 0">
@@ -146,7 +152,7 @@
                 </div>
               </div>
 
-              <button type="submit" class="register-btn">Proceed to next step</button>
+              <button type="submit" class="register-btn" [disabled]="isRegistering">Proceed to next step</button>
             </form>
           </div>
         </ng-container>
@@ -207,7 +213,7 @@
                 />
               </div>
 
-              <button type="submit" class="register-btn">Proceed to next step</button>
+              <button type="submit" class="register-btn" [disabled]="isRegistering">Proceed to next step</button>
             </form>
           </div>
         </ng-container>
@@ -272,9 +278,14 @@
                   Selected coordinates: {{ officeLocation.latitude | number: '1.6-6' }},
                   {{ officeLocation.longitude | number: '1.6-6' }}
                 </p>
+                <p class="field-error" *ngIf="submitted && !officeLocation">
+                  Please select your office location from the map.
+                </p>
               </div>
 
-              <button type="submit" class="register-btn">Proceed to next step</button>
+              <button type="submit" class="register-btn" [disabled]="isRegistering">
+                {{ isRegistering ? 'Creating account...' : 'Create account' }}
+              </button>
             </form>
           </div>
         </ng-container>

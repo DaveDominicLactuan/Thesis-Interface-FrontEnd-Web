@@ -1063,6 +1063,268 @@
 	}
 }
 
+.office-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #f5f5f5;
+  padding: 0;
+}
+
+.office-panel__header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 24px 14px 24px;
+  background: #f5f5f5;
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.office-panel__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.office-panel__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  border: 1.5px solid #d0d0d0;
+  border-radius: 999px;
+  padding: 6px 18px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.office-panel__add:hover {
+  background: #f0f0f0;
+  border-color: #b0b0b0;
+}
+
+.office-panel__add-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid #888;
+  font-size: 16px;
+  line-height: 1;
+  color: #555;
+  font-weight: 400;
+}
+
+.office-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.office-list__empty {
+	margin: 20px 24px;
+	padding: 14px 18px;
+	border: 1px dashed #d9d9d9;
+	border-radius: 12px;
+	background: #fff;
+	color: #6f6f6f;
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.office-card {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 24px;
+  background: #fff;
+  border-bottom: 1.5px solid #e8e8e8;
+  margin: 0;
+}
+
+.office-card__avatar {
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #90b4d4;
+}
+
+.office-card__avatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.office-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.office-card__row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.office-card__label {
+  font-size: 13px;
+  color: #888;
+  font-weight: 500;
+  min-width: 110px;
+}
+
+.office-card__value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+// Add Office Modal
+.add-office-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.add-office-modal {
+  background: #fff;
+  border-radius: 12px;
+  padding: 36px 40px 32px;
+  width: min(780px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+  position: relative;
+}
+
+.add-office-modal__title {
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0 0 28px;
+  color: var(--ink);
+}
+
+.add-office-form__row {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.add-office-form__row--three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.add-office-form__row--two {
+  grid-template-columns: repeat(2, 1fr);
+  justify-items: center;
+  width: 66%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.add-office-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.add-office-form__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.add-office-form__optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.add-office-form__input {
+  padding: 10px 12px;
+  border: 1.5px solid #d0d0d0;
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: inherit;
+  background: #fff;
+  color: var(--ink);
+  transition: border-color 0.18s ease;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.add-office-form__input:focus {
+  outline: none;
+  border-color: #7aa2c4;
+}
+
+.add-office-form__map-label {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 4px 0 12px;
+}
+
+.add-office-form__map {
+  width: min(340px, 100%);
+  height: 200px;
+  margin: 0 auto 28px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #e0e0e0;
+}
+
+.add-office-form__coords {
+	text-align: center;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--muted);
+	margin: -16px 0 20px;
+	letter-spacing: 0.02em;
+}
+
+.add-office-form__confirm {
+  display: block;
+  margin: 0 auto;
+  background: #6c72e8;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 14px 48px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.18s ease;
+}
+
+.add-office-form__confirm:hover {
+  background: #535be0;
+}
+
+.add-office-form__confirm:disabled {
+	background: #b7bbef;
+	cursor: not-allowed;
+}
+
+.add-office-form__confirm:disabled:hover {
+	background: #b7bbef;
+}
+
 .map-panel {
   display: flex;
   justify-content: center;

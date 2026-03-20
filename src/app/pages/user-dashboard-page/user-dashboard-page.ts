@@ -1,9 +1,10 @@
 import { Component, OnDestroy, ViewChild, ElementRef } from '@angular/core';
-import { Firestore, collection, collectionData, doc, getDoc } from '@angular/fire/firestore';
-import { Observable, tap, BehaviorSubject, combineLatest, map, Subscription } from 'rxjs';
+import { Firestore, collection, collectionData, doc, getDoc, setDoc, serverTimestamp, query, where } from '@angular/fire/firestore';
+import { Observable, tap, BehaviorSubject, combineLatest, map, Subscription, of } from 'rxjs';
 import { ChatService, Chat, Message, TypingState } from '../../services/chat.service';
 import { Auth3Service } from '../../services/auth3';
 import { Timestamp } from 'firebase/firestore';
+import { RegistrationMapCoordinates } from '../../components/registration-leaflet-map/registration-leaflet-map';
 
 type UserProfile = {
   id?: string;
@@ -52,6 +53,24 @@ type SessionImageAsset = {
   originalUrl?: string;
 };
 
+type UserOfficeLocationMarkerPayload = {
+  userID: string;
+  locationName: string;
+  address: string;
+  contactInfo: string;
+  availableTime: string;
+  email: string;
+  unavailableTime: string;
+  latitude: number | null;
+  longitude: number | null;
+};
+
+type UserOfficeLocationMarker = UserOfficeLocationMarkerPayload & {
+  id?: string;
+  markerId?: string;
+  createdAt?: Timestamp | Date | string | null;
+};
+
 @Component({
   selector: 'app-user-dashboard-page',
   standalone: false,
@@ -59,13 +78,14 @@ type SessionImageAsset = {
   styleUrl: './user-dashboard-page.scss',
 })
 export class UserDashboardPage {
-  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' = 'network';
+  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' = 'network';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   userProfiles$: Observable<UserProfile[]>;
   pendingAccounts$: Observable<PendingAccount[]>;
   sessionImages$: Observable<SessionImage[]>;
   sessionAssets$: Observable<SessionImageAsset[]>;
+  officeMarkers$: Observable<UserOfficeLocationMarker[]> = of([]);
   // engineers-only streams and search state
   engineers$: Observable<UserProfile[]>;
   filteredEngineers$: Observable<UserProfile[]>;
@@ -95,6 +115,111 @@ export class UserDashboardPage {
   private typingDebounceTimeoutId?: ReturnType<typeof setTimeout>;
   private readonly typingDebounceMs = 220;
   userProfile: any = null;
+
+  // Add office modal state
+  showAddOfficeModal = false;
+  newOfficeForm = {
+    locationName: '',
+    address: '',
+    contactInfo: '',
+    availableTime: '',
+    email: '',
+    unavailableTime: '' // optional field for future use
+  };
+  selectedOfficeCoordinates: RegistrationMapCoordinates | null = null;
+
+  get isOfficeFormComplete(): boolean {
+    return [
+      this.newOfficeForm.locationName,
+      this.newOfficeForm.address,
+      this.newOfficeForm.contactInfo,
+      this.newOfficeForm.availableTime,
+      this.newOfficeForm.unavailableTime,
+    ].every((value) => value.trim().length > 0);
+  }
+
+  openAddOfficeModal(): void {
+    this.showAddOfficeModal = true;
+  }
+
+  closeAddOfficeModal(): void {
+    this.showAddOfficeModal = false;
+    this.newOfficeForm = { locationName: '', address: '', contactInfo: '', availableTime: '', email: '', unavailableTime: '' };
+    this.selectedOfficeCoordinates = null;
+  }
+
+  onOfficeLocationSelected(coords: RegistrationMapCoordinates): void {
+    this.selectedOfficeCoordinates = coords;
+    console.log('[OfficePanel] Location selected — latitude:', coords.latitude, 'longitude:', coords.longitude);
+  }
+
+  private async addUserOfficeLocationMarker(payload: UserOfficeLocationMarkerPayload): Promise<void> {
+    const markerDocRef = doc(collection(this.firestore, 'userOfficeLocationMarker'));
+    const markerPayload = {
+      ...payload,
+      markerId: markerDocRef.id,
+      createdAt: serverTimestamp(),
+    };
+
+    await setDoc(markerDocRef, markerPayload);
+  }
+
+  private loadCurrentUserOfficeMarkers(userID: string): void {
+    const officeMarkersRef = collection(this.firestore, 'userOfficeLocationMarker');
+    const officeMarkersQuery = query(officeMarkersRef, where('userID', '==', userID));
+
+    this.officeMarkers$ = (collectionData(officeMarkersQuery, { idField: 'id' }) as Observable<UserOfficeLocationMarker[]>).pipe(
+      map((markers) => [...(markers || [])].sort(
+        (a, b) => this.resolveTimestampToMillis(b.createdAt) - this.resolveTimestampToMillis(a.createdAt)
+      )),
+      tap({
+        next: (markers) => {
+          console.log('[OfficePanel] userOfficeLocationMarker loaded for user:', userID, markers);
+        },
+        error: (err) => {
+          console.error('[OfficePanel] userOfficeLocationMarker load failed:', err);
+        }
+      })
+    );
+  }
+
+  async confirmAddOffice(event?: Event): Promise<void> {
+    if (event) event.preventDefault();
+    if (!this.isOfficeFormComplete) {
+      console.warn('[OfficePanel] Confirm blocked: location name, address, contact info, and available time are required.');
+      return;
+    }
+
+    const currentUser = this.auth3.getCurrentUser();
+    const userID = currentUser?.uid;
+    if (!userID) {
+      console.warn('[OfficePanel] Confirm blocked: no authenticated user.');
+      return;
+    }
+
+    const payload: UserOfficeLocationMarkerPayload = {
+      userID: userID,
+      locationName: this.newOfficeForm.locationName.trim(),
+      address: this.newOfficeForm.address.trim(),
+      contactInfo: this.newOfficeForm.contactInfo.trim(),
+      availableTime: this.newOfficeForm.availableTime.trim(),
+      email: this.newOfficeForm.email.trim(),
+      unavailableTime: this.newOfficeForm.unavailableTime.trim(),
+      latitude: this.selectedOfficeCoordinates?.latitude ?? null,
+      longitude: this.selectedOfficeCoordinates?.longitude ?? null,
+    };
+    console.log('[OfficePanel] Office form values:', payload);
+
+    try {
+      await this.addUserOfficeLocationMarker(payload);
+      console.log('[OfficePanel] Office location marker saved in collection: userOfficeLocationMarker');
+      this.closeAddOfficeModal();
+      this.showAddOfficeModal = false;
+    } catch (error) {
+      console.error('[OfficePanel] Failed to save office location marker:', error);
+    }
+
+  }
 
   @ViewChild('messagesContainer') private messagesContainer?: ElementRef<HTMLElement>;
 
@@ -195,6 +320,7 @@ export class UserDashboardPage {
     const currentUser = this.auth3.getCurrentUser();
     if (!currentUser) return;
 
+    this.loadCurrentUserOfficeMarkers(currentUser.uid);
     this.loadUserChats(currentUser.uid);
   }
 
@@ -632,7 +758,7 @@ export class UserDashboardPage {
     return image.fileName || image.filename || image.name || image.originalName || 'Img file name';
   }
 
-  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map') {
+  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation') {
     this.activePanel = panel;
     if (panel !== 'chat') {
       this.activeChat = null; // Clear active chat when switching panels
