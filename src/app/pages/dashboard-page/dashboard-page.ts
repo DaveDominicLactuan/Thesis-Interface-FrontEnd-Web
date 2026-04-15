@@ -1,5 +1,5 @@
 import { Component, OnInit } from '@angular/core';
-import { Firestore, collection, collectionData, doc, query, serverTimestamp, setDoc, where } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, deleteDoc, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from '@angular/fire/firestore';
 import { Observable, map, of, tap, from, switchMap } from 'rxjs';
 import { Timestamp } from 'firebase/firestore';
 import { Auth3Service } from '../../services/auth3';
@@ -7,6 +7,7 @@ import { RegistrationMapCoordinates } from '../../components/registration-leafle
 
 type UserProfile = {
   id?: string;
+  userID?: string;
   firstName?: string;
   lastName?: string;
   email?: string;
@@ -14,6 +15,9 @@ type UserProfile = {
   role?: string;
   createdAt?: Timestamp | Date | string | null;
   status?: boolean | string;
+  isSoftDeleted?: boolean;
+  softDeletedAt?: Timestamp | Date | string | null;
+  softDeletedBy?: string;
 };
 
 type PendingAccount = {
@@ -77,12 +81,14 @@ type UserOfficeLocationMarker = UserOfficeLocationMarkerPayload & {
   styleUrl: './dashboard-page.scss',
 })
 export class DashboardPage implements OnInit {
-  activePanel: 'accounts' | 'pending' | 'sessions' | 'officeLocation' = 'accounts';
+  activePanel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'officeLocation' | 'mapView' = 'accounts';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   isOfficeAdmin = false;
   currentUserId: string | null = null;
   userProfiles$: Observable<UserProfile[]>;
+  activeUserProfiles$: Observable<UserProfile[]> = of([]);
+  softDeletedUserProfiles$: Observable<UserProfile[]> = of([]);
   pendingAccounts$: Observable<PendingAccount[]>;
   sessionImages$: Observable<SessionImage[]>;
   sessionAssets$: Observable<SessionImageAsset[]>;
@@ -90,6 +96,10 @@ export class DashboardPage implements OnInit {
   selectedSession: SessionImage | null = null;
   selectedPendingAccount: PendingAccount | null = null;
   showAddOfficeModal = false;
+  showHardDeletePrompt = false;
+  hardDeleteConfirmed = false;
+  hardDeleteTarget: UserProfile | null = null;
+  isDeletingProfile = false;
   selectedOfficeUserId: string | null = null;
   newOfficeForm = {
     locationName: '',
@@ -115,6 +125,12 @@ export class DashboardPage implements OnInit {
           console.error('[DashboardPage] users collection load failed:', err);
         }
       })
+    );
+    this.activeUserProfiles$ = this.userProfiles$.pipe(
+      map((users) => this.sortProfilesByCreatedAt((users || []).filter((user) => !user.isSoftDeleted)))
+    );
+    this.softDeletedUserProfiles$ = this.userProfiles$.pipe(
+      map((users) => this.sortProfilesByCreatedAt((users || []).filter((user) => user.isSoftDeleted)))
     );
 
     const pendingRef = collection(this.firestore, 'pendingAccounts');
@@ -242,6 +258,135 @@ export class DashboardPage implements OnInit {
     }
 
     return 0;
+  }
+
+  private sortProfilesByCreatedAt(users: UserProfile[]): UserProfile[] {
+    return [...users].sort(
+      (a, b) => this.resolveTimestampToMillis(b.createdAt) - this.resolveTimestampToMillis(a.createdAt)
+    );
+  }
+
+  private getProfileDocumentId(profile: UserProfile): string | null {
+    return profile.id || profile.userID || null;
+  }
+
+  async softDeleteProfile(profile: UserProfile, event?: Event): Promise<void> {
+    if (event) {
+      event.stopPropagation();
+    }
+
+    const profileId = this.getProfileDocumentId(profile);
+    if (!profileId) {
+      console.warn('[DashboardPage] Soft delete blocked: profile id is missing.');
+      return;
+    }
+
+    try {
+      await updateDoc(doc(this.firestore, 'users', profileId), {
+        isSoftDeleted: true,
+        softDeletedAt: serverTimestamp(),
+        softDeletedBy: this.currentUserId ?? 'unknown',
+        status: 'soft-deleted',
+      });
+      console.log('[DashboardPage] Soft deleted profile:', profileId);
+    } catch (error) {
+      console.error('[DashboardPage] Soft delete failed:', error);
+    }
+  }
+
+  async recoverSoftDeletedProfile(profile: UserProfile, event?: Event): Promise<void> {
+    if (event) {
+      event.stopPropagation();
+    }
+
+    const profileId = this.getProfileDocumentId(profile);
+    if (!profileId) {
+      console.warn('[DashboardPage] Recovery blocked: profile id is missing.');
+      return;
+    }
+
+    try {
+      await updateDoc(doc(this.firestore, 'users', profileId), {
+        isSoftDeleted: false,
+        softDeletedAt: null,
+        softDeletedBy: null,
+        status: 'active',
+      });
+      console.log('[DashboardPage] Recovered soft deleted profile:', profileId);
+    } catch (error) {
+      console.error('[DashboardPage] Recover soft deleted profile failed:', error);
+    }
+  }
+
+  openHardDeletePrompt(profile: UserProfile, event?: Event): void {
+    if (event) {
+      event.stopPropagation();
+    }
+
+    this.hardDeleteTarget = profile;
+    this.hardDeleteConfirmed = false;
+    this.showHardDeletePrompt = true;
+  }
+
+  closeHardDeletePrompt(): void {
+    this.showHardDeletePrompt = false;
+    this.hardDeleteConfirmed = false;
+    this.hardDeleteTarget = null;
+    this.isDeletingProfile = false;
+  }
+
+  async confirmHardDeleteProfile(): Promise<void> {
+    if (!this.hardDeleteTarget || !this.hardDeleteConfirmed || this.isDeletingProfile) {
+      return;
+    }
+
+    const profileId = this.getProfileDocumentId(this.hardDeleteTarget);
+    if (!profileId) {
+      console.warn('[DashboardPage] Hard delete blocked: profile id is missing.');
+      this.closeHardDeletePrompt();
+      return;
+    }
+
+    this.isDeletingProfile = true;
+
+    try {
+      await this.deleteUserOfficeMarkers(profileId);
+      await deleteDoc(doc(this.firestore, 'officeLocations', profileId));
+      await deleteDoc(doc(this.firestore, 'users', profileId));
+
+      const currentAuthUser = this.auth3.getCurrentUser();
+      if (currentAuthUser?.uid === profileId) {
+        try {
+          await currentAuthUser.delete();
+          console.log('[DashboardPage] Deleted matching Firebase Auth user for current account:', profileId);
+        } catch (authError) {
+          console.warn('[DashboardPage] Auth delete for current user failed (may require recent login):', authError);
+        }
+      } else {
+        console.warn('[DashboardPage] Firebase Auth users other than current user require backend/admin privileges to hard delete.');
+      }
+
+      console.log('[DashboardPage] Hard deleted user profile from Firestore:', profileId);
+      this.closeHardDeletePrompt();
+    } catch (error) {
+      console.error('[DashboardPage] Hard delete failed:', error);
+      this.isDeletingProfile = false;
+    }
+  }
+
+  private async deleteUserOfficeMarkers(userId: string): Promise<void> {
+    const markersRef = collection(this.firestore, 'userOfficeLocationMarker');
+    const markerQuery = query(markersRef, where('userID', '==', userId));
+    const markerSnapshot = await getDocs(markerQuery);
+    if (markerSnapshot.empty) {
+      return;
+    }
+
+    const batch = writeBatch(this.firestore);
+    markerSnapshot.docs.forEach((markerDoc) => {
+      batch.delete(markerDoc.ref);
+    });
+    await batch.commit();
   }
 
   openAddOfficeModal(): void {
@@ -467,7 +612,7 @@ export class DashboardPage implements OnInit {
     return image.fileName || image.filename || image.name || image.originalName || 'Img file name';
   }
 
-  setPanel(panel: 'accounts' | 'pending' | 'sessions' | 'officeLocation') {
+  setPanel(panel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'officeLocation' | 'mapView') {
     this.activePanel = panel;
     if (panel !== 'sessions') {
       this.clearSelectedSession();
@@ -477,6 +622,9 @@ export class DashboardPage implements OnInit {
     }
     if (panel !== 'officeLocation') {
       this.closeAddOfficeModal();
+    }
+    if (panel !== 'softDeletedAccounts') {
+      this.closeHardDeletePrompt();
     }
   }
 
@@ -493,6 +641,12 @@ export class DashboardPage implements OnInit {
     }
 
     return sessions.filter((session) => session.type === this.activeSessionFilter);
+  }
+
+  async openChatWithUserFromMap(engineer: Partial<UserProfile>): Promise<void> {
+    // This is an admin dashboard without chat functionality
+    // Log the interaction or perform other admin-related actions
+    console.log('[DashboardPage] Engineer selected from map:', engineer);
   }
 
   get sessionHeaderTitle() {
@@ -512,6 +666,8 @@ export class DashboardPage implements OnInit {
 
   get panelTitle() {
     switch (this.activePanel) {
+      case 'softDeletedAccounts':
+        return 'Soft Deleted Accounts';
       case 'pending':
         return 'Pending Accounts';
       case 'sessions':
@@ -525,6 +681,8 @@ export class DashboardPage implements OnInit {
 
   get panelSubtitle() {
     switch (this.activePanel) {
+      case 'softDeletedAccounts':
+        return 'Recoverable User Accounts';
       case 'pending':
         return 'Pending Accounts';
       case 'sessions':
@@ -545,6 +703,10 @@ export class DashboardPage implements OnInit {
       return 'Office';
     }
 
+    if (this.activePanel === 'softDeletedAccounts') {
+      return 'Archived';
+    }
+
     return this.activePanel === 'pending' ? 'Pending' : 'Accounts';
   }
 
@@ -555,6 +717,10 @@ export class DashboardPage implements OnInit {
 
     if (this.activePanel === 'officeLocation') {
       return 'Office Locations';
+    }
+
+    if (this.activePanel === 'softDeletedAccounts') {
+      return 'Soft Deleted Accounts';
     }
 
     return this.activePanel === 'pending' ? 'Pending Accounts' : 'Engineer Accounts';

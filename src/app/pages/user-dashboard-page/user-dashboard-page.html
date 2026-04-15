@@ -6,7 +6,9 @@
 			<p>{{ panelSubtitle }}</p>
 		</div>
 	</header> -->
-	<app-navbar></app-navbar>
+	<div class="dashboard__navbar">
+		<app-navbar></app-navbar>
+	</div>
 
 	<div class="layout">
 		<aside class="sidebar">
@@ -26,7 +28,7 @@
 				<button class="side-link" type="button" [class.is-active]="activePanel === 'chat'" (click)="setPanel('chat')">
 					<!-- <span class="dot"></span> -->
 					<img class="side-link__icon" src="/images/icons/allChatsIcon.png" alt="All chats" />
-					<span class="side-link__label">All chats</span>
+					<span class="side-link__label">Chats</span>
 					<span class="side-link__badge">{{ chats.length || 0 }}</span>
 				</button>
 				<button class="side-link"type="button" [class.is-active]="activePanel === 'unread'" (click)="setPanel('unread')">
@@ -34,6 +36,14 @@
 					<!-- <img class="side-link__icon" src="/images/icons/allChatsIcon.png" alt="Unread chats" />
 					<span class="side-link__label">Unread chats</span>
 					<span class="side-link__badge">3</span> -->
+				</button>
+				<button class="side-link" type="button" [class.is-active]="activePanel === 'sessions'" (click)="setPanel('sessions')">
+					<span class="dot"></span>
+					Sessions
+				</button>
+				<button class="side-link" type="button" [class.is-active]="activePanel === 'sessionImage'" (click)="setPanel('sessionImage')">
+					<span class="dot"></span>
+					Session Images
 				</button>
 			<!-- </div> -->
 
@@ -57,14 +67,14 @@
 					<span class="dot"></span>
 					Map
 				</button>
-				<button class="side-link" type="button" [class.is-active]="activePanel === 'chat'" (click)="setPanel('chat')">
+				<!-- <button class="side-link" type="button" [class.is-active]="activePanel === 'chat'" (click)="setPanel('chat')">
 					<span class="dot"></span>
 					Chat with Engineer
-				</button>
-				<button class="side-link" type="button" [class.is-active]="activePanel === 'map'" (click)="setPanel('map')">
+				</button> -->
+				<!-- <button class="side-link" type="button" [class.is-active]="activePanel === 'map'" (click)="setPanel('map')">
 					<span class="dot"></span>
 					Map View
-				</button>
+				</button> -->
 				<button class="side-link" type="button" [class.is-active]="activePanel === 'officeLocation'" (click)="setPanel('officeLocation')">
 					<span class="dot"></span>
 					Location/Office
@@ -210,14 +220,22 @@
 												<p class="empty-state">No messages yet.</p>
 												<div class="chat-main__input chat-main__input--empty">
 													<form (submit)="sendMessage($event)">
+														<button type="button" class="chat-main__attach" title="Attach file" aria-label="Attach file">
+															<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+																<path d="M7.5 2.5C6.1 2.5 5 3.6 5 5v10c0 1.4 1.1 2.5 2.5 2.5 1.4 0 2.5-1.1 2.5-2.5V5.625c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5V15" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+															</svg>
+														</button>
 														<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
 														<button type="submit" class="chat-main__send"></button>
 													</form>
 												</div>
 											</ng-template>
 										</div>
-										<form class="chat-main__input" *ngIf="messages && messages.length" (submit)="sendMessage($event)">
-												<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
+										<form class="chat-main__input" *ngIf="messages && messages.length" (submit)="sendMessage($event)">										<button type="button" class="chat-main__attach" title="Attach file" aria-label="Attach file">
+											<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+												<path d="M7.5 2.5C6.1 2.5 5 3.6 5 5v10c0 1.4 1.1 2.5 2.5 2.5 1.4 0 2.5-1.1 2.5-2.5V5.625c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5V15" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+											</svg>
+										</button>												<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
 												<button type="submit" class="chat-main__send"></button>
 										</form>
 								</section>
@@ -276,6 +294,11 @@
 												<button type="submit" class="chat-main__send"></button>
 										</form> -->
 										<form class="chat-main__input" *ngIf="messages && messages.length" (submit)="sendMessage($event)">
+												<button type="button" class="chat-main__attach" title="Attach file" aria-label="Attach file">
+													<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+														<path d="M7.5 2.5C6.1 2.5 5 3.6 5 5v10c0 1.4 1.1 2.5 2.5 2.5 1.4 0 2.5-1.1 2.5-2.5V5.625c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5V15" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+													</svg>
+												</button>
 												<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
 												<button type="submit" class="chat-main__send"></button>
 										</form>
@@ -283,7 +306,183 @@
 			</section>
 
 			<section class="network-panel" *ngIf="activePanel === 'network'">
-				<app-leaflet-map (engineerSelected)="openChatWithUserFromMap($event)"></app-leaflet-map>
+				<div class="map-view">
+					<!-- Map Container -->
+					<div id="map" class="map-container" role="region" aria-label="Map view">
+						<div class="menu-btn2 map-menu-btn" (click)="isRadiusSelectionOverlayOpen = true">
+							<img src="assets/moreIcon.png" alt="Menu" />
+						</div>
+					</div>
+
+					<!-- Map Bootstrap Status Chip -->
+					<div class="map-bootstrap-chip" [ngClass]="mapBootstrapStatusTone" *ngIf="mapBootstrapStatusVisible">
+					<svg class="chip-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+						<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+						<path d="M12 6v6l4 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+					</svg>
+					<span class="chip-text">{{ mapBootstrapStatusText }}</span>
+				</div>
+
+				<!-- Map Bottom Sheet (Google Maps-style) -->
+				<div class="map-bottom-sheet"
+					 [ngClass]="{'active': isMapBottomSheetActive}"
+					 (mousedown)="onMapSheetDragStart($event)"
+					 (touchstart)="onMapSheetDragStart($event)">
+
+						<!-- Drag handle bar — clicking toggles active/inactive -->
+						<div class="map-sheet-handle-bar" (click)="toggleMapBottomSheet()">
+							<div class="map-sheet-handle-pill"></div>
+						</div>
+
+						<!-- Inactive peek row (always rendered, hidden in active via CSS) -->
+						<div class="map-sheet-peek" (click)="toggleMapBottomSheet()">
+							<div class="map-sheet-peek-avatar">
+								<span>{{ selectedMapEngineer ? getMapSheetEngineerInitials(selectedMapEngineer) : '?' }}</span>
+							</div>
+							<div class="map-sheet-peek-text">
+								<div class="map-sheet-peek-name">
+									{{ selectedMapEngineer ? getMapSheetEngineerName(selectedMapEngineer) : 'Tap a marker to view' }}
+								</div>
+								<div class="map-sheet-peek-sub">
+								{{ mapSheetViewMode === 'list' ? 'Nearby marker(s) found' : (selectedMapEngineer ? '★ 4.0 - Office Address' : 'Drag up or tap to explore') }}
+								</div>
+							</div>
+						<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="map-sheet-peek-chevron" [ngClass]="{'rotated': isMapBottomSheetActive}">
+							<path d="M7 15l5-5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+						</svg>
+					</div>
+
+					<!-- Active expanded body -->
+					<div class="map-sheet-body">
+							<ng-container *ngIf="mapSheetViewMode === 'list'; else mapSheetDetailTemplate">
+								<div class="map-sheet-body-list">
+									<div class="map-sheet-list-header">
+										<h3>Nearby Engineers</h3>
+										<span>1</span>
+									</div>
+									<!-- Static test item -->
+									<button type="button" class="map-sheet-list-item">
+										<div class="map-sheet-list-avatar">Engineer</div>
+										<div class="map-sheet-list-info">
+											<div class="map-sheet-list-name">Engineer Name</div>
+											<div class="map-sheet-list-sub">Test Address</div>
+										</div>
+										<div class="map-sheet-list-distance">1.2 km</div>
+									</button>
+								</div>
+							</ng-container>
+
+							<ng-template #mapSheetDetailTemplate>
+								<div class="map-sheet-engineer-header">
+									<button
+										*ngIf="mapSheetAggregatedEngineers.length > 1"
+										type="button"
+										class="map-sheet-back-to-list"
+										(click)="backToMapSheetList($event)">
+										<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+											<path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+										</svg>
+										Back to list
+									</button>
+
+									<h2 class="map-sheet-name">
+										{{ selectedMapEngineer ? getMapSheetEngineerName(selectedMapEngineer) : '' }}
+									</h2>
+									<div class="map-sheet-rating-row">
+										<span class="map-sheet-stars">★★★★☆</span>
+										<span class="map-sheet-rating-val">4.0</span>
+									</div>
+									<div class="map-sheet-address">
+										<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+											<path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="currentColor"/>
+										</svg>
+										<span>{{ selectedMapEngineer?.address || selectedMapEngineer?.markerPayload?.address || 'Office Address' }}</span>
+									</div>
+									<div class="map-sheet-avail">
+										<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+											<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+											<path d="M12 6v6l4 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+										</svg>
+										<span>{{ selectedMapEngineer?.availableTime || selectedMapEngineer?.markerPayload?.availableTime || 'Available: 8AM Tue' }}</span>
+									</div>
+									<button class="map-sheet-chat-btn" (click)="openChatFromMapSheet($event)">
+										<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+											<path d="M12 2C6.48 2 2 6.48 2 12c0 1.54.36 3 .97 4.29L2 22l6.29-.97C9.54 21.62 10.96 22 12 22c5.52 0 10-4.48 10-10S17.52 2 12 2z" fill="currentColor"/>
+										</svg>
+										Chat
+									</button>
+								</div>
+							</ng-template>
+						</div>
+					</div>
+				</div>
+
+				<!-- Radius Selection Overlay -->
+				<div *ngIf="isRadiusSelectionOverlayOpen" class="radius-selection-overlay" (click)="closeRadiusSelectionOverlay()">
+						<div class="radius-selection-panel" (click)="$event.stopPropagation()">
+							<div class="radius-selection-row">
+								<label class="radius-selection-label" for="radius-size-select">Set size for maximum</label>
+								<select id="radius-size-select" class="radius-selection-select" [(ngModel)]="selectedRadiusHalfSideMeters">
+									<option *ngFor="let option of markerRadiusOptions" [ngValue]="option.value">{{ option.label }}</option>
+								</select>
+							</div>
+
+							<button class="radius-selection-confirm" [class.advanced-shown]="showAdvancedOptions" type="button" (click)="confirmRadiusSelection()">
+								CONFIRM
+							</button>
+
+							<div class="advanced-block">
+								<!-- Advanced Options Toggle -->
+								<div class="radius-selection-advanced-toggle" (click)="showAdvancedOptions = !showAdvancedOptions" role="button" tabindex="0" [attr.aria-expanded]="showAdvancedOptions">
+									<span>Advanced Options</span>
+									<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" [style.transform]="showAdvancedOptions ? 'rotate(0deg)' : 'rotate(180deg)'">
+										<path d="M7 10l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+									</svg>
+								</div>
+
+								<!-- Advanced Options Content (Collapsible) -->
+								<div class="advanced-options-content" *ngIf="showAdvancedOptions">
+									<div class="offline-controls-row">
+										<button
+											type="button"
+											class="offline-btn"
+											[ngClass]="{'active': offlineModeEnabled}"
+											(click)="toggleOfflineMode()">
+											{{ offlineModeEnabled ? 'Offline ON' : 'Offline OFF' }}
+										</button>
+										<button
+											type="button"
+											class="offline-btn"
+											[disabled]="offlineDownloadInProgress"
+											(click)="downloadVisibleMapAreaOffline()">
+											{{ offlineDownloadInProgress ? 'Downloading...' : 'Download Area' }}
+										</button>
+									</div>
+
+									<div class="offline-controls-row inputs">
+										<label>
+											Min Z
+											<input type="number" [(ngModel)]="offlineMinZoom" min="0" max="19" />
+										</label>
+										<label>
+											Max Z
+											<input type="number" [(ngModel)]="offlineMaxZoom" min="0" max="19" />
+										</label>
+										<label>
+											Max Tiles
+											<input type="number" [(ngModel)]="offlineMaxTilesPerDownload" min="1" />
+										</label>
+									</div>
+
+									<div class="offline-status">{{ offlineDownloadStatusText }}</div>
+									<div class="offline-progress-wrap" *ngIf="offlineDownloadInProgress">
+										<div class="offline-progress-bar" [style.width.%]="offlineDownloadProgressPct"></div>
+									</div>
+									<div class="offline-meta">Saved offline areas: {{ downloadedOfflineAreas.length }}</div>
+								</div>
+							</div>
+						</div>
+					</div>
 			</section>
 
 			<!-- New Section for Map -->
@@ -464,24 +663,83 @@
 				</ng-container>
 			</ng-container>
 
-			<ng-container *ngIf="sessionImages$ | async as sessions">
-				<section class="session-grid" *ngIf="activePanel === 'sessions'">
-					<article
-						class="session-card"
-						*ngFor="let session of filteredSessions(sessions)"
-						[class.is-selected]="selectedSession?.id === session.id"
-						(click)="setSelectedSession(session)"
-						role="button"
-						tabindex="0"
-					>
-						<div class="session-card__avatar" [style.backgroundImage]="getSessionAvatarImage(session)"></div>
-						<h3>{{ getSessionName(session) }}</h3>
-						<p>{{ getSessionCreatedAt(session) }}</p>
-						<p class="session-card__created">Created by: {{ getSessionCreatedBy(session) }}</p>
-					</article>
-				</section>
+			<!-- Sessions Panel with Sort and List -->
+			<section class="sessions-panel" *ngIf="activePanel === 'sessions'">
+				<!-- Sessions Header with Sort Button -->
+				<div class="sessions-summary">
+					<div class="summary-title">Recent sessions</div>
+					<button class="sort-btn" (click)="showSortOverlay()" type="button" title="Sort sessions" aria-label="Sort sessions">
+						<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+							<path d="M5 3v14M15 3v14M5 9h10M5 14h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+						</svg>
+					</button>
+				</div>
 
-				<section class="selected-session" *ngIf="activePanel === 'sessions' && selectedSession">
+				<!-- Sort Overlay Menu -->
+				<div *ngIf="isSortOverlayOpen" class="sort-overlay" (click)="closeSortOverlay()" role="dialog" aria-label="Sort sessions menu">
+					<div class="sort-menu" (click)="$event.stopPropagation()">
+						<div class="sort-header">
+							<h3>Sort Sessions</h3>
+							<button class="close-sort-btn" (click)="closeSortOverlay()" type="button">✕</button>
+						</div>
+						<div class="sort-options">
+							<div class="sort-section">
+								<h4>By Time</h4>
+								<button class="sort-option" (click)="sortSessions('time-newest'); closeSortOverlay()" [class.active]="currentSort === 'time-newest'" type="button">
+									<span>Newest First</span>
+								</button>
+								<button class="sort-option" (click)="sortSessions('time-oldest'); closeSortOverlay()" [class.active]="currentSort === 'time-oldest'" type="button">
+									<span>Oldest First</span>
+								</button>
+							</div>
+							<div class="sort-section">
+								<h4>By Images</h4>
+								<button class="sort-option" (click)="sortSessions('images-most'); closeSortOverlay()" [class.active]="currentSort === 'images-most'" type="button">
+									<span>Most Images</span>
+								</button>
+								<button class="sort-option" (click)="sortSessions('images-least'); closeSortOverlay()" [class.active]="currentSort === 'images-least'" type="button">
+									<span>Least Images</span>
+								</button>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<!-- Sessions List -->
+				<div class="sessions-list">
+					<div class="session-item" 
+						*ngFor="let s of sessions" 
+						(click)="setSelectedSession(s)"
+						[class.is-selected]="selectedSession?.id === s.id"
+						role="button"
+						tabindex="0">
+						<div class="session-left">
+							<div class="session-name">{{ getSessionName(s) }}</div>
+							<div class="session-images">
+								<span class="image-count">📷 {{ getSessionImageCount(s) }} Images</span>
+							</div>
+						</div>
+						<div class="session-right">
+							<div class="session-time">{{ getSessionCreatedAt(s) }}</div>						<button class="view-images-btn" type="button" (click)="viewSessionImages(s); $event.stopPropagation()" title="View session images" aria-label="View session images">
+							<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M10 3C6 3 2.73 5.1 1 8.35c1.73 3.25 5 5.35 9 5.35s7.27-2.1 9-5.35C17.27 5.1 14 3 10 3m0 8.72a2.27 2.27 0 110-4.54 2.27 2.27 0 010 4.54z" fill="currentColor"/>
+							</svg>
+						</button>							<button class="delete-btn" type="button" (click)="deleteSession(s); $event.stopPropagation()" title="Delete session" aria-label="Delete session">
+								<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+									<path d="M3 5h14M8 9v6M12 9v6M4 5l1 12c0 .6.4 1 1 1h8c.6 0 1-.4 1-1l1-12M8 5V3c0-.6.4-1 1-1h2c.6 0 1 .4 1 1v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+								</svg>
+							</button>
+						</div>
+					</div>
+
+					<!-- Empty State -->
+					<div *ngIf="sessions.length === 0" class="no-sessions">
+						<p>No sessions yet. Start a new session to get started.</p>
+					</div>
+				</div>
+
+				<!-- Selected Session Details -->
+				<section class="selected-session" *ngIf="selectedSession">
 					<div class="selected-session__header">
 						<div>
 							<h3>{{ getSessionName(selectedSession) }}</h3>
@@ -505,7 +763,113 @@
 						</ng-container>
 					</ng-container>
 				</section>
-			</ng-container>
+			</section>
+
+			<!-- Session Image Viewer Panel -->
+			<section class="session-image-panel" *ngIf="activePanel === 'sessionImage'">
+				<!-- Header -->
+				<div class="session-image-panel__header">
+					<button class="back-button" type="button" (click)="backToSessions()" title="Back to sessions" aria-label="Back to sessions">
+						<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+							<path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+						</svg>
+					</button>
+					<div class="session-image-panel__title" *ngIf="selectedSession">
+						<h2>{{ getSessionName(selectedSession) }}</h2>
+						<p>{{ getSessionCreatedAt(selectedSession) }}</p>
+					</div>
+					<div class="session-image-panel__user-info">
+						<span class="user-id-label">User:</span>
+						<span class="user-id-value">{{ currentUserId }}</span>
+					</div>
+				</div>
+
+				<!-- Session Images Grid -->
+				<ng-container *ngIf="sessionAssets$ | async as sessionAssets">
+					<div class="session-image-container">
+						<!-- Images Grid -->
+						<div class="session-images-grid" *ngIf="!selectedSessionImage; else imageMetadata">
+							<ng-container *ngIf="getSessionImagesForViewing(sessionAssets) as viewingImages">
+								<div *ngIf="viewingImages.length > 0; else noImagesForUser">
+									<p class="images-count">Found {{ viewingImages.length }} image(s) for this session</p>
+									<div class="image-gallery">
+										<div class="image-thumbnail" 
+											*ngFor="let image of viewingImages"
+											(click)="selectSessionImageForMetadata(image)"
+											role="button"
+											tabindex="0"
+											class="clickable">
+											<div class="thumbnail-frame" [style.backgroundImage]="getImageUrl(image)"></div>
+											<div class="thumbnail-info">
+												<p class="thumbnail-name">{{ getImageFileName(image) }}</p>
+												<p class="thumbnail-time">{{ formatCreatedAt(image.createdAt || null) }}</p>
+											</div>
+										</div>
+									</div>
+								</div>
+								<ng-template #noImagesForUser>
+									<p class="empty-state">No images found for this session matching your user ID.</p>
+									<p class="empty-state-detail">Current User ID: {{ currentUserId }}</p>
+								</ng-template>
+							</ng-container>
+						</div>
+
+						<!-- Image Metadata View -->
+						<ng-template #imageMetadata>
+							<div class="image-metadata-view" *ngIf="selectedSessionImage">
+								<div class="metadata-header">
+									<button class="close-metadata" type="button" (click)="selectedSessionImage = null" title="Close metadata" aria-label="Close metadata">
+										<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+											<path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+										</svg>
+									</button>
+									<h3>Image Metadata</h3>
+								</div>
+
+								<div class="image-preview">
+									<img [src]="getImageUrl(selectedSessionImage)" [alt]="getImageFileName(selectedSessionImage)" class="preview-img" />
+								</div>
+
+								<div class="metadata-content">
+									<div class="metadata-row">
+										<span class="metadata-label">Filename:</span>
+										<span class="metadata-value">{{ getImageFileName(selectedSessionImage) }}</span>
+									</div>
+
+									<div class="metadata-row">
+										<span class="metadata-label">Session ID:</span>
+										<span class="metadata-value">{{ selectedSessionImage.sessionId }}</span>
+									</div>
+
+									<div class="metadata-row">
+										<span class="metadata-label">Created:</span>
+										<span class="metadata-value">{{ formatCreatedAt(selectedSessionImage.createdAt || null) }}</span>
+									</div>
+
+									<div class="metadata-row" *ngIf="selectedSessionImage.imageUrl">
+										<span class="metadata-label">S3 URL:</span>
+										<span class="metadata-value url-value">{{ selectedSessionImage.imageUrl }}</span>
+									</div>
+
+									<div class="metadata-row" *ngIf="selectedSessionImage.originalUrl">
+										<span class="metadata-label">Original URL:</span>
+										<span class="metadata-value url-value">{{ selectedSessionImage.originalUrl }}</span>
+									</div>
+
+									<div class="metadata-section">
+										<h4>Raw Metadata</h4>
+										<pre class="metadata-json">{{ selectedSessionImage | json }}</pre>
+									</div>
+								</div>
+
+								<button class="back-button-metadata" type="button" (click)="selectedSessionImage = null" title="Back to gallery" aria-label="Back to gallery">
+									Back to Gallery
+								</button>
+							</div>
+						</ng-template>
+					</div>
+				</ng-container>
+			</section>
 		</main>
 	</div>
 </section>

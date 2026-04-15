@@ -1,3 +1,5 @@
+@use '../../components/navbar/navbar-wrapper';
+
 :host {
 	min-height: 100vh;
 	display: block;
@@ -7,14 +9,10 @@
 .login {
 	position: relative;
 	min-height: 100vh;
-	padding: 56px 60px 40px;
+	padding: 10px 43px 40px;
 	background-color: #fd973e;
 	overflow: hidden;
 	--bg-image-opacity: 0.69;
-}
-
-.login app-navbar {
-	width: 100%;
 }
 
 .login::before {
@@ -59,10 +57,26 @@
 	text-align: left;
 }
 
+.form-group {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
 .form label {
 	font-size: 12px;
 	font-weight: 700;
 	color: #111111;
+}
+
+.password-input-wrapper {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	background: #f2f2f2;
+	border-radius: 10px;
+	padding: 4px;
 }
 
 .form input {
@@ -75,8 +89,37 @@
 	color: #333333;
 }
 
+.password-input {
+	flex: 1;
+	background: transparent;
+	border-radius: 6px;
+}
+
 .form input::placeholder {
 	color: #9d9d9d;
+}
+
+.password-toggle {
+	// background: #f59a2a;
+	border: none;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 8px 16px;
+	// color: #ffffff;
+	transition: filter 0.2s ease;
+	border-radius: 8px;
+	flex-shrink: 0;
+	margin-right: 4px;
+}
+
+.password-toggle:hover {
+	filter: brightness(0.9);
+}
+
+.password-toggle:active {
+	filter: brightness(0.85);
 }
 
 .helper {
@@ -103,6 +146,17 @@
 	font-size: 12px;
 	cursor: pointer;
 	box-shadow: 0 10px 18px rgba(245, 154, 42, 0.35);
+}
+
+.form .password-toggle {
+	margin: 0;
+	width: auto;
+	height: auto;
+	background: transparent;
+	color: #9d9d9d;
+	font-weight: normal;
+	font-size: 12px;
+	box-shadow: none;
 }
 
 .form button:hover {

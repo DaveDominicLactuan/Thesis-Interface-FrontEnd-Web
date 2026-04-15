@@ -12,8 +12,13 @@ export class LoginPage {
   email = '';
   password = '';
   error = '';
+  passwordVisible = false;
 
   constructor(private router: Router, private auth3: Auth3Service) {}
+
+  togglePasswordVisibility() {
+    this.passwordVisible = !this.passwordVisible;
+  }
 
   goToRegistration(event?: Event) {
     console.log('routing called');

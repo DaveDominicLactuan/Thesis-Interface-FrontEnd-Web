@@ -6,40 +6,60 @@
 			<p>{{ panelSubtitle }}</p>
 		</div>
 	</header> -->
-	<app-navbar></app-navbar>
+	<div class="dashboard__navbar">
+		<app-navbar></app-navbar>
+	</div>
 
 	<div class="layout">
 		<aside class="sidebar">
 			<div class="sidebar__group">
 				<h2>Accounts</h2>
 				<button class="side-link" [class.is-active]="activePanel === 'accounts'" (click)="setPanel('accounts')">
-					<span class="dot"></span>
+					<img class="side-link__icon" src="/Icon/accountsIcon.png" alt="" aria-hidden="true" />
 					Accounts
 				</button>
+				<button class="side-link" [class.is-active]="activePanel === 'softDeletedAccounts'" (click)="setPanel('softDeletedAccounts')">
+					<img class="side-link__icon" src="/Icon/accountsIcon.png" alt="" aria-hidden="true" />
+					Soft Deleted
+				</button>
 				<button class="side-link" [class.is-active]="activePanel === 'pending'" (click)="setPanel('pending')">
-					<span class="dot"></span>
+					<img class="side-link__icon" src="/Icon/accountsIcon.png" alt="" aria-hidden="true" />
 					Pending
 				</button>
-				<button class="side-link" [class.is-active]="activePanel === 'officeLocation'" (click)="setPanel('officeLocation')">
+				<!-- <button class="side-link" [class.is-active]="activePanel === 'officeLocation'" (click)="setPanel('officeLocation')">
 					<span class="dot"></span>
 					Location/Office
-				</button>
+				</button> -->
 
 				<div class="sidebar__divider"></div>
 
 				<h2>Sessions</h2>
 				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'all'" (click)="setSessionFilter('all')">
-					<span class="dot"></span>
+					<img class="side-link__icon" src="/Icon/sessionsIcon.png" alt="" aria-hidden="true" />
 					All Sessions
 				</button>
 				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'engineer'" (click)="setSessionFilter('engineer')">
-					<span class="dot"></span>
+					<img class="side-link__icon" src="/Icon/sessionsIcon.png" alt="" aria-hidden="true" />
 					Engineer Sessions
 				</button>
 				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'user'" (click)="setSessionFilter('user')">
-					<span class="dot"></span>
+					<img class="side-link__icon" src="/Icon/sessionsIcon.png" alt="" aria-hidden="true" />
 					User Sessions
 				</button>
+
+				<div class="sidebar__divider"></div>
+
+				<h2>Location</h2>
+
+				<button class="side-link" [class.is-active]="activePanel === 'officeLocation'" (click)="setPanel('officeLocation')">
+					<img class="side-link__icon" src="/Icon/mapWithMarkersIcon.png" alt="" aria-hidden="true" />
+					Location/Office
+				</button>
+				<button class="side-link" [class.is-active]="activePanel === 'mapView'" (click)="setPanel('mapView')">
+					<img class="side-link__icon" src="/Icon/mapWithMarkersIcon.png" alt="" aria-hidden="true" />
+					Map
+				</button>
+
 			</div>
 		</aside>
 
@@ -49,7 +69,7 @@
 				<h2>{{ panelHeaderTitle }}</h2>
 			</div>
 
-			<ng-container *ngIf="userProfiles$ | async as userProfiles">
+			<ng-container *ngIf="activeUserProfiles$ | async as userProfiles">
 				<section class="list" *ngIf="activePanel === 'accounts'">
 					<article class="card" *ngFor="let profile of userProfiles">
 						<div class="avatar"></div>
@@ -58,7 +78,29 @@
 							<p><strong>Requested Time:</strong> {{ formatCreatedAt(profile.createdAt) }}</p>
 							<p><strong>Email:</strong> {{ profile.email || 'email' }}</p>
 						</div>
+						<div class="card__actions">
+							<button class="account-action account-action--soft" type="button" (click)="softDeleteProfile(profile, $event)">Soft Delete</button>
+						</div>
 					</article>
+					<p class="empty-state" *ngIf="!userProfiles.length">No active accounts found.</p>
+				</section>
+			</ng-container>
+
+			<ng-container *ngIf="softDeletedUserProfiles$ | async as softDeletedProfiles">
+				<section class="list" *ngIf="activePanel === 'softDeletedAccounts'">
+					<article class="card" *ngFor="let profile of softDeletedProfiles">
+						<div class="avatar"></div>
+						<div class="card__rows">
+							<p><strong>Full Name:</strong> {{ getFullName(profile) }}</p>
+							<p><strong>Deleted At:</strong> {{ formatCreatedAt(profile.softDeletedAt) }}</p>
+							<p><strong>Email:</strong> {{ profile.email || 'email' }}</p>
+						</div>
+						<div class="card__actions card__actions--stack">
+							<button class="account-action account-action--recover" type="button" (click)="recoverSoftDeletedProfile(profile, $event)">Recover</button>
+							<button class="account-action account-action--hard" type="button" (click)="openHardDeletePrompt(profile, $event)">Hard Delete</button>
+						</div>
+					</article>
+					<p class="empty-state" *ngIf="!softDeletedProfiles.length">No soft deleted accounts found.</p>
 				</section>
 			</ng-container>
 
@@ -173,75 +215,100 @@
 				</ng-template>
 			</section>
 
+			<section class="network-panel" *ngIf="activePanel === 'mapView'">
+				<app-leaflet-map (engineerSelected)="openChatWithUserFromMap($event)"></app-leaflet-map>
+			</section>
+
 			<div class="add-office-overlay" *ngIf="showAddOfficeModal" (click)="closeAddOfficeModal()" aria-modal="true" role="dialog" aria-label="Add Address">
 				<div class="add-office-modal" (click)="$event.stopPropagation()">
-					<h2 class="add-office-modal__title">Add Address</h2>
 					<form class="add-office-form" (submit)="confirmAddOffice($event)">
-					<div class="add-office-form__container">
-						<!-- LEFT SECTION: ACCOUNT LIST -->
-						<div class="add-office-form__account-list">
-							<h3 class="add-office-form__section-title">Account List</h3>
-							<p *ngIf="!isOfficeAdmin">You can only add office details for your account.</p>
-							<ng-container *ngIf="userProfiles$ | async as userProfiles">
-								<div class="add-office-account-items">
-									<div
-										class="add-office-account-item"
-										*ngFor="let user of officeSelectableUsers(userProfiles)"
-										[class.is-selected]="selectedOfficeUserId === user.id"
-										(click)="selectOfficeUser(user.id)"
-									>
-										<div class="add-office-account-item__avatar"></div>
-										<div class="add-office-account-item__info">
-											<p class="add-office-account-item__name">{{ getFullName(user) }}</p>
-											<p class="add-office-account-item__email">{{ user.email || 'email' }}</p>
-										</div>
-									</div>
+						<div class="add-office-modal__layout">
+							<section class="add-office-map-panel">
+								<p class="add-office-map-panel__hint">Click on the map to place a marker</p>
+								<div class="add-office-form__map">
+									<app-registration-leaflet-map (locationSelected)="onOfficeLocationSelected($event)"></app-registration-leaflet-map>
 								</div>
-							</ng-container>
-						</div>
+							</section>
 
-						<!-- RIGHT SECTION: FORM FIELDS -->
-						<div class="add-office-form__content">
-							<div class="add-office-form__row add-office-form__row--three">
+							<section class="add-office-fields-panel">
+								<h2 class="add-office-modal__title">Place Marker &amp; Assign User</h2>
+
 								<div class="add-office-form__field">
-									<label class="add-office-form__label">Location/Office Name:</label>
+									<label class="add-office-form__label">Assign to User</label>
+									<ng-container *ngIf="userProfiles$ | async as userProfiles">
+										<select
+											class="add-office-form__input add-office-form__select"
+											name="assignedUserId"
+											[ngModel]="selectedOfficeUserId"
+											(ngModelChange)="selectOfficeUser($event)"
+											[disabled]="!isOfficeAdmin"
+										>
+											<option [ngValue]="null" *ngIf="isOfficeAdmin">Select account</option>
+											<option *ngFor="let user of officeSelectableUsers(userProfiles)" [ngValue]="user.id">
+												{{ getFullName(user) }} ({{ user.email || 'email' }})
+											</option>
+										</select>
+									</ng-container>
+								</div>
+
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Location/Office Name</label>
 									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.locationName" name="locationName" autocomplete="off" />
 								</div>
-								<div class="add-office-form__field">
-									<label class="add-office-form__label">Contact Info</label>
-									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.contactInfo" name="contactInfo" autocomplete="off" />
-								</div>
-								<div class="add-office-form__field">
-									<label class="add-office-form__label">Available Time:</label>
-									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.availableTime" name="availableTime" autocomplete="off" />
-								</div>
-							</div>
 
-							<div class="add-office-form__row add-office-form__row--three">
 								<div class="add-office-form__field">
 									<label class="add-office-form__label">Address</label>
 									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.address" name="address" autocomplete="off" />
 								</div>
+
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Contact Info</label>
+									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.contactInfo" name="contactInfo" autocomplete="off" />
+								</div>
+
 								<div class="add-office-form__field">
 									<label class="add-office-form__label">Email address <span class="add-office-form__optional">*Optional</span></label>
 									<input class="add-office-form__input" type="email" [(ngModel)]="newOfficeForm.email" name="email" autocomplete="off" />
 								</div>
+
 								<div class="add-office-form__field">
-									<label class="add-office-form__label">Unavailable Time:</label>
+									<label class="add-office-form__label">Available Time</label>
+									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.availableTime" name="availableTime" autocomplete="off" />
+								</div>
+
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Unavailable Time</label>
 									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.unavailableTime" name="unavailableTime" autocomplete="off" />
 								</div>
-							</div>
 
-							<p class="add-office-form__map-label">Use map below to plot office/location</p>
-							<div class="add-office-form__map">
-								<app-registration-leaflet-map (locationSelected)="onOfficeLocationSelected($event)"></app-registration-leaflet-map>
-							</div>
-							<button class="add-office-form__confirm" type="submit" [disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)" [attr.aria-disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)">Confirm Address</button>
+								<button class="add-office-form__confirm" type="submit" [disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)" [attr.aria-disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)">Save Marker</button>
+							</section>
 						</div>
-					</div>
-				</form>
+					</form>
+				</div>
 			</div>
-		</div>
+
+			<div class="hard-delete-overlay" *ngIf="showHardDeletePrompt" (click)="closeHardDeletePrompt()" aria-modal="true" role="dialog" aria-label="Confirm Hard Delete">
+				<div class="hard-delete-modal" (click)="$event.stopPropagation()">
+					<h3>Confirm permanent deletion</h3>
+					<p>
+						This will permanently delete this account from the users collection and related office marker records.
+					</p>
+					<p>
+						Auth deletion for other users may still require backend admin privileges.
+					</p>
+					<div class="hard-delete-check">
+						<input id="hardDeleteConfirm" type="checkbox" [(ngModel)]="hardDeleteConfirmed" name="hardDeleteConfirmed" />
+						<label for="hardDeleteConfirm">I understand this action is permanent and intentional.</label>
+					</div>
+					<div class="hard-delete-actions">
+						<button class="account-action" type="button" (click)="closeHardDeletePrompt()">Cancel</button>
+						<button class="account-action account-action--hard" type="button" (click)="confirmHardDeleteProfile()" [disabled]="!hardDeleteConfirmed || isDeletingProfile">
+							{{ isDeletingProfile ? 'Deleting...' : 'Permanently Delete' }}
+						</button>
+					</div>
+				</div>
+			</div>
 		<ng-container *ngIf="sessionImages$ | async as sessions">				<section class="session-grid" *ngIf="activePanel === 'sessions'">
 					<article
 						class="session-card"

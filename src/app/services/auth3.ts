@@ -14,6 +14,19 @@ export type OfficeLocationPayload = {
   accountType: string;
 };
 
+export type PendingEngineerAccountPayload = {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  engineerId: string;
+  phoneNumber: string;
+  officeAddress: string;
+  latitude: number;
+  longitude: number;
+  accountType: string;
+};
+
 @Injectable({
   providedIn: 'root',
 })
@@ -94,6 +107,44 @@ export class Auth3Service {
 
     console.log('[Auth3Service] Writing office location payload:', officeLocationPayload);
     await setDoc(doc(this.firestore, 'officeLocations', userId), officeLocationPayload);
+  }
+
+  async createPendingEngineerAccount(payload: PendingEngineerAccountPayload): Promise<void> {
+    if (!payload.email) {
+      throw new Error('Email is required to create pending engineer account.');
+    }
+
+    if (!Number.isFinite(payload.latitude) || !Number.isFinite(payload.longitude)) {
+      throw new Error('Valid office latitude and longitude are required.');
+    }
+
+    const pendingAccountPayload = {
+      email: payload.email,
+      password: payload.password,
+      firstName: payload.firstName,
+      lastName: payload.lastName,
+      engineerId: payload.engineerId,
+      phoneNumber: payload.phoneNumber,
+      officeAddress: payload.officeAddress,
+      accountType: payload.accountType,
+      officeLocation: {
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+      },
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    };
+
+    console.log('[Auth3Service] Creating pending engineer account:', {
+      ...pendingAccountPayload,
+      password: '[REDACTED]',
+    });
+
+    // Generate a unique document ID based on email (or use auto-generated)
+    const docId = payload.email.toLowerCase().replace(/[^a-z0-9]/g, '_');
+    await setDoc(doc(this.firestore, 'pendingAccounts', docId), pendingAccountPayload);
+
+    console.log('[Auth3Service] Pending engineer account created successfully');
   }
 
   async logout() {

@@ -1,6 +1,6 @@
 import { Component, OnDestroy, ViewChild, ElementRef } from '@angular/core';
-import { Firestore, collection, collectionData, doc, getDoc, setDoc, serverTimestamp, query, where } from '@angular/fire/firestore';
-import { Observable, tap, BehaviorSubject, combineLatest, map, Subscription, of } from 'rxjs';
+import { Firestore, collection, collectionData, doc, getDoc, setDoc, serverTimestamp, query, where, getDocs, deleteDoc } from '@angular/fire/firestore';
+import { Observable, tap, BehaviorSubject, combineLatest, map, Subscription, of, switchMap } from 'rxjs';
 import { ChatService, Chat, Message, TypingState } from '../../services/chat.service';
 import { Auth3Service } from '../../services/auth3';
 import { Timestamp } from 'firebase/firestore';
@@ -78,7 +78,7 @@ type UserOfficeLocationMarker = UserOfficeLocationMarkerPayload & {
   styleUrl: './user-dashboard-page.scss',
 })
 export class UserDashboardPage {
-  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' = 'network';
+  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage' = 'network';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   userProfiles$: Observable<UserProfile[]>;
@@ -90,6 +90,41 @@ export class UserDashboardPage {
   engineers$: Observable<UserProfile[]>;
   filteredEngineers$: Observable<UserProfile[]>;
   private searchTerm$ = new BehaviorSubject<string>('');
+  private sessionImages = new BehaviorSubject<SessionImage[]>([]);
+
+  // --- Map Bottom Sheet State ---
+  isMapBottomSheetActive = false;
+  mapSheetViewMode: 'detail' | 'list' = 'detail';
+  mapSheetAggregatedEngineers: any[] = [];
+  selectedMapEngineer: any = null;
+
+  // --- Map Bootstrap Status ---
+  mapBootstrapStatusVisible = false;
+  mapBootstrapStatusText = '';
+  mapBootstrapStatusTone: 'loading' | 'success' | 'offline' | 'warning' = 'loading';
+
+  // --- Radius Selection Overlay ---
+  isRadiusSelectionOverlayOpen = false;
+  showAdvancedOptions = false;
+  readonly markerRadiusOptions = [
+    { label: '500m', value: 440 },
+    { label: '1km', value: 880 },
+    { label: '1.5km', value: 1320 },
+    { label: '2km', value: 1760 },
+    { label: '2.5km', value: 2200 }
+  ];
+  selectedRadiusHalfSideMeters = 1760; // 2km default
+
+  // --- Offline Map Properties ---
+  offlineModeEnabled = false;
+  offlineDownloadInProgress = false;
+  offlineDownloadProgressPct = 0;
+  offlineDownloadStatusText = 'No offline download started.';
+  offlineMinZoom = 13;
+  offlineMaxZoom = 17;
+  offlineMaxTilesPerDownload = 1600;
+  offlineAreaName = '';
+  downloadedOfflineAreas: any[] = [];
   searchPlaceholder = 'Search messages';
   placeholderUsers: UserProfile[] = [
     { firstName: 'Florencio', lastName: 'Dorrance', email: 'florencio@example.com', role: 'engineer' },
@@ -115,6 +150,10 @@ export class UserDashboardPage {
   private typingDebounceTimeoutId?: ReturnType<typeof setTimeout>;
   private readonly typingDebounceMs = 220;
   userProfile: any = null;
+  currentUserId: string | null = null;
+
+  // Session image viewing state
+  selectedSessionImage: SessionImageAsset | null = null;
 
   // Add office modal state
   showAddOfficeModal = false;
@@ -127,6 +166,11 @@ export class UserDashboardPage {
     unavailableTime: '' // optional field for future use
   };
   selectedOfficeCoordinates: RegistrationMapCoordinates | null = null;
+
+  // Session management state
+  sessions: any[] = [];
+  currentSort: 'time-newest' | 'time-oldest' | 'images-most' | 'images-least' = 'time-newest';
+  isSortOverlayOpen = false;
 
   get isOfficeFormComplete(): boolean {
     return [
@@ -221,6 +265,120 @@ export class UserDashboardPage {
 
   }
 
+  // --- Map Bottom Sheet Methods ---
+  toggleMapBottomSheet(): void {
+    this.isMapBottomSheetActive = !this.isMapBottomSheetActive;
+  }
+
+  onMapSheetDragStart(event: MouseEvent | TouchEvent): void {
+    // Drag handling logic for map bottom sheet
+    event.preventDefault();
+  }
+
+  openMapMarkerBottomSheet(markerData: any): void {
+    this.selectedMapEngineer = markerData;
+    this.isMapBottomSheetActive = true;
+    this.mapSheetViewMode = 'detail';
+  }
+
+  openChatFromMapSheet(event: MouseEvent): void {
+    event.preventDefault();
+    if (this.selectedMapEngineer) {
+      this.openChatWithUserFromMap(this.selectedMapEngineer);
+    }
+  }
+
+  openMapSheetEngineerDetail(engineer: any, event?: Event): void {
+    if (event) event.preventDefault();
+    this.selectedMapEngineer = engineer;
+    this.mapSheetViewMode = 'detail';
+  }
+
+  backToMapSheetList(event?: Event): void {
+    if (event) event.preventDefault();
+    this.mapSheetViewMode = 'list';
+  }
+
+  getMapSheetEngineerName(engineer: any): string {
+    return engineer?.firstName && engineer?.lastName
+      ? `${engineer.firstName} ${engineer.lastName}`
+      : engineer?.name || 'Unknown';
+  }
+
+  getMapSheetEngineerSubtitle(engineer: any): string {
+    return engineer?.address || engineer?.markerPayload?.address || 'Office Address';
+  }
+
+  getMapSheetEngineerDistanceLabel(engineer: any): string {
+    if (engineer?.distanceFromCenterMeters !== undefined) {
+      const meters = engineer.distanceFromCenterMeters;
+      if (meters < 1000) {
+        return `${Math.round(meters)}m`;
+      }
+      return `${(meters / 1000).toFixed(1)}km`;
+    }
+    return '★ 4.0 · Office Address';
+  }
+
+  getMapSheetEngineerInitials(engineer: any): string {
+    const name = this.getMapSheetEngineerName(engineer);
+    return name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+  }
+
+  // --- Radius Selection Methods ---
+  closeRadiusSelectionOverlay(): void {
+    this.isRadiusSelectionOverlayOpen = false;
+  }
+
+  confirmRadiusSelection(): void {
+    this.isRadiusSelectionOverlayOpen = false;
+    console.log('[NetworkPanel] Radius selection confirmed:', this.selectedRadiusHalfSideMeters);
+  }
+
+  // --- Offline Mode Methods ---
+  toggleOfflineMode(): void {
+    this.offlineModeEnabled = !this.offlineModeEnabled;
+    console.log('[NetworkPanel] Offline mode toggled:', this.offlineModeEnabled);
+  }
+
+  async downloadVisibleMapAreaOffline(): Promise<void> {
+    this.offlineDownloadInProgress = true;
+    this.offlineDownloadStatusText = 'Starting download...';
+    console.log('[NetworkPanel] Downloading visible map area offline...');
+    try {
+      // Placeholder for actual download logic
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      this.offlineDownloadStatusText = 'Download completed.';
+      this.offlineDownloadProgressPct = 100;
+    } catch (error) {
+      console.error('[NetworkPanel] Offline download failed:', error);
+      this.offlineDownloadStatusText = 'Download failed.';
+    } finally {
+      this.offlineDownloadInProgress = false;
+    }
+  }
+
+  async clearOfflineMapCache(): Promise<void> {
+    console.log('[NetworkPanel] Clearing offline map cache...');
+    this.downloadedOfflineAreas = [];
+    this.offlineDownloadStatusText = 'Cache cleared.';
+  }
+
+  getMapBootstrapToneIcon(): string {
+    switch (this.mapBootstrapStatusTone) {
+      case 'loading':
+        return 'hourglass';
+      case 'success':
+        return 'checkmark-circle';
+      case 'offline':
+        return 'cloud-offline';
+      case 'warning':
+        return 'warning';
+      default:
+        return 'help-circle';
+    }
+  }
+
   @ViewChild('messagesContainer') private messagesContainer?: ElementRef<HTMLElement>;
 
   constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service) {
@@ -254,35 +412,20 @@ export class UserDashboardPage {
       })
     );
 
-    const sessionsRef = collection(this.firestore, 'sessionsImages');
-    this.sessionImages$ = (collectionData(sessionsRef, { idField: 'id' }) as Observable<SessionImage[]>).pipe(
+    // Session images observable from BehaviorSubject
+    this.sessionImages$ = this.sessionImages.asObservable().pipe(
       tap({
         next: (sessions) => {
-          console.log('[DashboardPage] sessionsImages collection loaded:', sessions);
-          if (!sessions.length) {
-            console.warn('[DashboardPage] sessionsImages collection is empty.');
-          }
+          console.log('[DashboardPage] sessionImages$ updated:', sessions);
         },
         error: (err) => {
-          console.error('[DashboardPage] sessionsImages collection load failed:', err);
+          console.error('[DashboardPage] sessionImages$ error:', err);
         }
       })
     );
 
-    const assetsRef = collection(this.firestore, 'images');
-    this.sessionAssets$ = (collectionData(assetsRef, { idField: 'id' }) as Observable<SessionImageAsset[]>).pipe(
-      tap({
-        next: (assets) => {
-          console.log('[DashboardPage] images collection loaded:', assets);
-          if (!assets.length) {
-            console.warn('[DashboardPage] images collection is empty.');
-          }
-        },
-        error: (err) => {
-          console.error('[DashboardPage] images collection load failed:', err);
-        }
-      })
-    );
+    // Initialize with empty observable - will be set up in ngOnInit with user-scoped path
+    this.sessionAssets$ = of([]);
 
     // derive engineers-only stream and filtered view based on search term
     this.engineers$ = this.userProfiles$.pipe(
@@ -320,8 +463,30 @@ export class UserDashboardPage {
     const currentUser = this.auth3.getCurrentUser();
     if (!currentUser) return;
 
+    // Store current user ID for session image filtering
+    this.currentUserId = currentUser.uid;
+    console.log('[DashboardPage] Current User Profile:', this.userProfile);
+    console.log('[DashboardPage] Current User ID:', this.currentUserId);
+
+    // Set up user-scoped images observable from user's subcollection
+    const imagesRef = collection(this.firestore, 'users', currentUser.uid, 'images');
+    this.sessionAssets$ = (collectionData(imagesRef, { idField: 'id' }) as Observable<SessionImageAsset[]>).pipe(
+      tap({
+        next: (assets) => {
+          console.log('[DashboardPage] user images collection loaded:', assets);
+          if (!assets.length) {
+            console.warn('[DashboardPage] user images collection is empty.');
+          }
+        },
+        error: (err) => {
+          console.error('[DashboardPage] user images collection load failed:', err);
+        }
+      })
+    );
+
     this.loadCurrentUserOfficeMarkers(currentUser.uid);
     this.loadUserChats(currentUser.uid);
+    await this.loadSessions();
   }
 
   getFullName(profile: UserProfile) {
@@ -758,13 +923,16 @@ export class UserDashboardPage {
     return image.fileName || image.filename || image.name || image.originalName || 'Img file name';
   }
 
-  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation') {
+  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage') {
     this.activePanel = panel;
     if (panel !== 'chat') {
       this.activeChat = null; // Clear active chat when switching panels
     }
-    if (panel !== 'sessions') {
+    if (panel !== 'sessions' && panel !== 'sessionImage') {
       this.clearSelectedSession();
+    }
+    if (panel !== 'sessionImage') {
+      this.selectedSessionImage = null;
     }
     if (panel !== 'pending') {
       this.clearSelectedPendingAccount();
@@ -851,4 +1019,201 @@ export class UserDashboardPage {
     return this.activePanel === 'pending' ? 'Pending Accounts' : 'Engineer Accounts';
   }
 
+  // ==================== Session Management Methods ====================
+
+  /**
+   * Load sessions from Firestore for the current user
+   */
+  async loadSessions(): Promise<void> {
+    try {
+      const currentUser = this.auth3.getCurrentUser();
+      if (!currentUser) return;
+
+      const userId = currentUser.uid;
+      
+      // Query sessions from user's subcollection
+      const sessionsRef = collection(this.firestore, 'users', userId, 'sessions');
+      const querySnapshot = await getDocs(sessionsRef);
+      const sessions: any[] = [];
+
+      querySnapshot.forEach((docSnap) => {
+        const data = docSnap.data() as any;
+        
+        sessions.push({
+          id: docSnap.id,
+          name: data['name'] || `Session ${docSnap.id.substring(0, 8)}`,
+          created: data['created'] ? (data['created'] instanceof Timestamp ? data['created'].toDate() : new Date(data['created'])) : new Date(),
+          userId: data['userId'] || userId,
+          createdBy: data['createdBy'] || 'Unknown',
+          type: data['type'] || 'user',
+          imageKeys: data['imageKeys'] || [],
+        });
+      });
+
+      this.sessions = sessions;
+      this.sessionImages.next(sessions); // Update the BehaviorSubject
+      this.sortSessions(this.currentSort);
+      console.log('[DashboardPage] Sessions loaded successfully:', this.sessions);
+    } catch (error) {
+      console.error('[DashboardPage] loadSessions error:', error);
+    }
+  }
+
+  /**
+   * Get image count for a session
+   */
+  getSessionImageCount(session: any): number {
+    return session.imageKeys?.length || 0;
+  }
+
+  /**
+   * Sort sessions based on criteria
+   */
+  sortSessions(sortType: 'time-newest' | 'time-oldest' | 'images-most' | 'images-least'): void {
+    this.currentSort = sortType;
+
+    switch (sortType) {
+      case 'time-newest':
+        this.sessions.sort((a, b) => {
+          const dateA = a.created instanceof Date ? a.created.getTime() : new Date(a.created).getTime();
+          const dateB = b.created instanceof Date ? b.created.getTime() : new Date(b.created).getTime();
+          return dateB - dateA;
+        });
+        break;
+      case 'time-oldest':
+        this.sessions.sort((a, b) => {
+          const dateA = a.created instanceof Date ? a.created.getTime() : new Date(a.created).getTime();
+          const dateB = b.created instanceof Date ? b.created.getTime() : new Date(b.created).getTime();
+          return dateA - dateB;
+        });
+        break;
+      case 'images-most':
+        this.sessions.sort((a, b) => (b.imageKeys?.length || 0) - (a.imageKeys?.length || 0));
+        break;
+      case 'images-least':
+        this.sessions.sort((a, b) => (a.imageKeys?.length || 0) - (b.imageKeys?.length || 0));
+        break;
+    }
+  }
+
+  /**
+   * Show sort overlay
+   */
+  showSortOverlay(): void {
+    this.isSortOverlayOpen = true;
+  }
+
+  /**
+   * Close sort overlay
+   */
+  closeSortOverlay(): void {
+    this.isSortOverlayOpen = false;
+  }
+
+  /**
+   * Delete a session
+   */
+  async deleteSession(session: any): Promise<void> {
+    try {
+      const currentUser = this.auth3.getCurrentUser();
+      if (!currentUser) return;
+
+      const userId = currentUser.uid;
+      
+      // Delete from user's sessions subcollection
+      const sessionRef = doc(this.firestore, 'users', userId, 'sessions', session.id);
+      await deleteDoc(sessionRef);
+
+      // Remove from local list
+      const index = this.sessions.findIndex((s) => s.id === session.id);
+      if (index !== -1) {
+        this.sessions.splice(index, 1);
+      }
+
+      console.log('[DashboardPage] Session deleted:', session.id);
+    } catch (error) {
+      console.error('[DashboardPage] Failed to delete session:', error);
+    }
+  }
+
+  /**
+   * Load session images as assets
+   */
+  async loadSessionImages(sessionId: string): Promise<SessionImageAsset[]> {
+    try {
+      const currentUser = this.auth3.getCurrentUser();
+      if (!currentUser) return [];
+
+      // Query images from root images collection where sessionId matches
+      const imagesRef = collection(this.firestore, 'images');
+      const q = query(
+        imagesRef,
+        where('sessionId', '==', sessionId)
+      );
+
+      const querySnapshot = await getDocs(q);
+      const images: SessionImageAsset[] = [];
+
+      querySnapshot.forEach((docSnap) => {
+        images.push({
+          id: docSnap.id,
+          ...docSnap.data(),
+        } as SessionImageAsset);
+      });
+
+      return images;
+    } catch (error) {
+      console.error('[DashboardPage] Failed to load session images:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Navigate to session image view
+   */
+  viewSessionImages(session: SessionImage): void {
+    if (!session.id) return;
+    this.selectedSessionImage = null; // Reset selected image
+    this.setPanel('sessionImage');
+    console.log('[DashboardPage] Viewing images for session:', session.id);
+  }
+
+  /**
+   * Get images for the selected session filtered by userId
+   */
+  getSessionImagesForViewing(sessionAssets: SessionImageAsset[]): SessionImageAsset[] {
+    if (!this.selectedSession?.id || !this.currentUserId) return [];
+    
+    const userId = this.currentUserId; // Non-null assertion for use in filter
+    
+    return sessionAssets.filter((image) => {
+      // Filter by sessionId
+      if (image.sessionId !== this.selectedSession?.id) return false;
+      
+      // Filter by userId - check if filename contains the userId
+      const filename = image.fileName || image.filename || image.name || '';
+      const hasUserIdMatch = filename.includes(`userId:${userId}`) || filename.includes(userId);
+      
+      console.log('[DashboardPage] Image filename:', filename, 'Has userId match:', hasUserIdMatch);
+      return hasUserIdMatch;
+    });
+  }
+
+  /**
+   * Select an image to view its metadata
+   */
+  selectSessionImageForMetadata(image: SessionImageAsset): void {
+    this.selectedSessionImage = image;
+    console.log('[DashboardPage] Selected image for metadata:', image);
+  }
+
+  /**
+   * Go back from session image view
+   */
+  backToSessions(): void {
+    this.selectedSessionImage = null;
+    this.setPanel('sessions');
+  }
+
 }
+

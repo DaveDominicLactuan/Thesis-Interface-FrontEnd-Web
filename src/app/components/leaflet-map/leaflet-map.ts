@@ -57,7 +57,9 @@ export class LeafletMapComponent implements AfterViewInit, OnDestroy {
   private userLocationMarker?: L.Marker;
   private markerSelectionSquare?: L.Rectangle;
   private readonly fallbackCoordinates: MapCoordinates = { latitude: 10.324849, longitude: 123.849164 };
-  private readonly markerSquareHalfSideMeters = 120;
+  // private readonly markerSquareHalfSideMeters = 500; // 500m half side means 1km square area for marker selection
+  // private readonly markerSquareHalfSideMeters = 805; // ~0.5 mile half side means ~1 mile square area for marker selection
+  private readonly markerSquareHalfSideMeters = 8050; // ~0.5 mile half side means ~1 mile square area for marker selection
   private officeLocationMarkersData: UserOfficeLocationMarker[] = [];
   private officeLocationMapMarkers: L.Marker[] = [];
 

@@ -13,11 +13,13 @@ type AccountType = 'individual' | 'business';
 })
 export class RegistrationPage {
   selectedAccountType: AccountType = 'individual';
+  selectedRole: 'engineer' | 'user' = 'user';
   currentStep: number = 0;
   isRegistering: boolean = false;
   submitted: boolean = false;
   registrationError: string = '';
   registrationSuccess: string = '';
+  showPendingApprovalOverlay: boolean = false;
 
   // Step 1
   email: string = '';
@@ -61,6 +63,8 @@ export class RegistrationPage {
     }
 
     if (this.currentStep === 2 && !this.validateStep2()) {
+      // Determine role based on engineerId
+      this.selectedRole = this.engineerId.trim() ? 'engineer' : 'user';
       return;
     }
 
@@ -101,6 +105,9 @@ export class RegistrationPage {
       return;
     }
 
+    // Determine role based on engineerId
+    this.selectedRole = this.engineerId.trim() ? 'engineer' : 'user';
+
     const registrationPayload = {
       accountType: this.selectedAccountType,
       email: this.email.trim(),
@@ -117,6 +124,7 @@ export class RegistrationPage {
 
     console.log('[RegistrationPage] Registration form values:', {
       ...registrationPayload,
+      selectedRole: this.selectedRole,
       passwordLength: this.password.length,
       confirmPasswordLength: this.confirmPassword.length,
     });
@@ -124,36 +132,56 @@ export class RegistrationPage {
     this.isRegistering = true;
 
     try {
-      const userCredential = await this.auth3.register(
-        registrationPayload.email,
-        this.password,
-        registrationPayload.firstName,
-        registrationPayload.lastName,
-        registrationPayload.engineerId,
-        registrationPayload.accountType
-      );
+      if (this.selectedRole === 'engineer') {
+        // Engineer flow: Create pending account
+        await this.auth3.createPendingEngineerAccount({
+          email: registrationPayload.email,
+          password: this.password,
+          firstName: registrationPayload.firstName,
+          lastName: registrationPayload.lastName,
+          engineerId: registrationPayload.engineerId,
+          phoneNumber: registrationPayload.phoneNumber,
+          officeAddress: registrationPayload.officeAddress,
+          latitude: registrationPayload.officeLocation.latitude,
+          longitude: registrationPayload.officeLocation.longitude,
+          accountType: registrationPayload.accountType,
+        });
 
-      const userId = userCredential.user?.uid;
-      if (!userId) {
-        throw new Error('Registration completed but no user id was returned.');
+        this.showPendingApprovalOverlay = true;
+        console.log('[RegistrationPage] Engineer account created as pending');
+      } else {
+        // User flow: Create regular account
+        const userCredential = await this.auth3.register(
+          registrationPayload.email,
+          this.password,
+          registrationPayload.firstName,
+          registrationPayload.lastName,
+          registrationPayload.engineerId,
+          registrationPayload.accountType
+        );
+
+        const userId = userCredential.user?.uid;
+        if (!userId) {
+          throw new Error('Registration completed but no user id was returned.');
+        }
+
+        await this.auth3.saveOfficeLocation(userId, {
+          email: registrationPayload.email,
+          firstName: registrationPayload.firstName,
+          lastName: registrationPayload.lastName,
+          phoneNumber: registrationPayload.phoneNumber,
+          officeAddress: registrationPayload.officeAddress,
+          latitude: registrationPayload.officeLocation.latitude,
+          longitude: registrationPayload.officeLocation.longitude,
+          accountType: registrationPayload.accountType,
+        });
+
+        this.registrationSuccess = 'Account created successfully. Redirecting to login...';
+
+        setTimeout(() => {
+          this.router.navigateByUrl('/Login');
+        }, 700);
       }
-
-      await this.auth3.saveOfficeLocation(userId, {
-        email: registrationPayload.email,
-        firstName: registrationPayload.firstName,
-        lastName: registrationPayload.lastName,
-        phoneNumber: registrationPayload.phoneNumber,
-        officeAddress: registrationPayload.officeAddress,
-        latitude: registrationPayload.officeLocation.latitude,
-        longitude: registrationPayload.officeLocation.longitude,
-        accountType: registrationPayload.accountType,
-      });
-
-      this.registrationSuccess = 'Account created successfully. Redirecting to login...';
-
-      setTimeout(() => {
-        this.router.navigateByUrl('/Login');
-      }, 700);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Registration failed';
       this.registrationError = message;
@@ -161,6 +189,11 @@ export class RegistrationPage {
     } finally {
       this.isRegistering = false;
     }
+  }
+
+  closePendingApprovalOverlay(): void {
+    this.showPendingApprovalOverlay = false;
+    this.router.navigateByUrl('/Login');
   }
 
   private clearMessages(): void {

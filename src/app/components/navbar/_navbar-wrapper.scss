@@ -1,0 +1,27 @@
+// ──────────────────────────────────────────────────────
+// Unified Navbar Wrapper Styles
+// Used across all pages for consistent navbar positioning
+// ──────────────────────────────────────────────────────
+
+// Default navbar wrapper - absolute overlay pattern
+.navbar-wrapper,
+.registration__navbar,
+.login__navbar,
+.landing__navbar,
+.dashboard__navbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+}
+
+// Ensure app-navbar fills the wrapper
+.navbar-wrapper app-navbar,
+.registration__navbar app-navbar,
+.login__navbar app-navbar,
+.landing__navbar app-navbar,
+.dashboard__navbar app-navbar {
+  display: block;
+  width: 100%;
+}
