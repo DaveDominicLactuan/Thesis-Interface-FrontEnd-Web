@@ -1,9 +1,92 @@
 <div class="map-view">
   <div #mapContainer class="map-container" role="region" aria-label="Map view"></div>
 
-  <button class="map-action" type="button" (click)="openMarkerCreationOverlay()">+ Marker</button>
+  <!-- Menu button in top-right corner -->
+  <div class="menu-btn2 map-menu-btn" (click)="openRadiusSelectionOverlay()">
+    <img src="/Icon/moreIcon.png" alt="Menu" />
+  </div>
 
-  <div class="map-overlay" *ngIf="markerOverlayVisible" (click)="closeMarkerCreationOverlay()">
+  <!-- Map Bootstrap Status Chip -->
+  <div class="map-bootstrap-chip" [ngClass]="mapBootstrapStatusTone" *ngIf="mapBootstrapStatusVisible">
+    <svg class="chip-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+      <path d="M12 6v6l4 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <span class="chip-text">{{ mapBootstrapStatusText }}</span>
+  </div>
+
+ 
+
+  <!-- Radius Selection Overlay -->
+  <div *ngIf="isRadiusSelectionOverlayOpen" class="radius-selection-overlay" (click)="closeRadiusSelectionOverlay()">
+    <div class="radius-selection-panel" (click)="$event.stopPropagation()">
+      <div class="radius-selection-row">
+        <label class="radius-selection-label" for="radius-size-select">Set size for maximum</label>
+        <select id="radius-size-select" class="radius-selection-select" [(ngModel)]="selectedRadiusHalfSideMeters">
+          <option *ngFor="let option of markerRadiusOptions" [ngValue]="option.value">{{ option.label }}</option>
+        </select>
+      </div>
+
+      <button class="radius-selection-confirm" [class.advanced-shown]="showAdvancedOptions" type="button" (click)="confirmRadiusSelection()">
+        CONFIRM
+      </button>
+
+      <div class="advanced-block">
+        <!-- Advanced Options Toggle -->
+        <div class="radius-selection-advanced-toggle" (click)="showAdvancedOptions = !showAdvancedOptions" role="button" tabindex="0" [attr.aria-expanded]="showAdvancedOptions">
+          <span>Advanced Options</span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" [style.transform]="showAdvancedOptions ? 'rotate(0deg)' : 'rotate(180deg)'">
+            <path d="M7 10l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+
+        <!-- Advanced Options Content (Collapsible) -->
+        <div class="advanced-options-content" *ngIf="showAdvancedOptions">
+          <div class="offline-controls-row">
+            <button
+              type="button"
+              class="offline-btn"
+              [ngClass]="{'active': offlineModeEnabled}"
+              (click)="toggleOfflineMode()">
+              {{ offlineModeEnabled ? 'Offline ON' : 'Offline OFF' }}
+            </button>
+            <button
+              type="button"
+              class="offline-btn"
+              [disabled]="offlineDownloadInProgress"
+              (click)="downloadVisibleMapAreaOffline()">
+              {{ offlineDownloadInProgress ? 'Downloading...' : 'Download Area' }}
+            </button>
+          </div>
+
+          <div class="offline-controls-row inputs">
+            <label>
+              Min Z
+              <input type="number" [(ngModel)]="offlineMinZoom" min="0" max="19" />
+            </label>
+            <label>
+              Max Z
+              <input type="number" [(ngModel)]="offlineMaxZoom" min="0" max="19" />
+            </label>
+            <label>
+              Max Tiles
+              <input type="number" [(ngModel)]="offlineMaxTilesPerDownload" min="1" />
+            </label>
+          </div>
+
+          <div class="offline-status">{{ offlineDownloadStatusText }}</div>
+          <div class="offline-progress-wrap" *ngIf="offlineDownloadInProgress">
+            <div class="offline-progress-bar" [style.width.%]="offlineDownloadProgressPct"></div>
+          </div>
+          <div class="offline-meta">Saved offline areas: {{ downloadedOfflineAreas.length }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- <button class="map-action" type="button" (click)="openMarkerCreationOverlay()">+ Marker</button> -->
+
+  <!-- <div class="map-overlay" *ngIf="markerOverlayVisible" (click)="closeMarkerCreationOverlay()">
     <div class="map-overlay-panel" (click)="$event.stopPropagation()">
       <h4>{{ markerOverlayTitle }}</h4>
       <input
@@ -28,32 +111,69 @@
         <button class="detail-button detail-button--secondary" type="button" (click)="closeMarkerCreationOverlay()">Cancel</button>
       </div>
     </div>
-  </div>
+  </div> -->
 
-  <div class="map-overlay" *ngIf="markerSelectionOverlayVisible" (click)="closeMarkerSelectionOverlay()">
-    <div class="map-overlay-panel map-overlay-panel--selection" (click)="$event.stopPropagation()">
-      <h4>{{ markerSelectionTitle }}</h4>
-
-      <p class="map-overlay-hint" *ngIf="markerSelectionLoading">Loading engineers...</p>
-      <p class="map-overlay-hint" *ngIf="!markerSelectionLoading && markerSelectionError">{{ markerSelectionError }}</p>
-
-      <div class="marker-selection-list" *ngIf="!markerSelectionLoading && markerSelectionOptions.length">
-        <button
-          class="marker-selection-item"
-          type="button"
-          *ngFor="let engineer of markerSelectionOptions"
-          (click)="onSelectEngineerFromOverlay(engineer)"
-        >
-          <div class="marker-selection-avatar">{{ getEngineerInitials(engineer) }}</div>
-          <div class="marker-selection-meta">
-            <span class="marker-selection-name">{{ getEngineerDisplayName(engineer) }}</span>
-            <span class="marker-selection-contact">{{ getEngineerContact(engineer) }}</span>
+  <!-- Aggregated Users Grid Window -->
+  <div class="aggregated-users-overlay" *ngIf="showAggregatedUsersWindow" (click)="closeAggregatedUsersWindow()">
+    <div class="aggregated-users-window" (click)="$event.stopPropagation()">
+      <!-- Header with title, search, sort, and close -->
+      <div class="users-window-header">
+        <h2 class="users-window-title">{{ aggregatedUsersWindowTitle }}</h2>
+        
+        <div class="users-window-controls">
+          <div class="search-box">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/>
+              <path d="M21 21l-4.35-4.35" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <input type="text" placeholder="Search users..." [(ngModel)]="aggregatedUsersSearchQuery" (input)="onAggregatedUsersSearch()"/>
           </div>
-        </button>
+          
+          <div class="sort-dropdown">
+            <label for="users-sort-select">Sort:</label>
+            <select id="users-sort-select" [(ngModel)]="aggregatedUsersSortBy" (change)="onAggregatedUsersSort()">
+              <option value="distance">Distance</option>
+              <option value="name">Name</option>
+            </select>
+          </div>
+
+          <button class="users-window-close-btn" type="button" (click)="closeAggregatedUsersWindow()" aria-label="Close">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
       </div>
 
-      <div class="map-overlay-actions">
-        <button class="detail-button detail-button--secondary" type="button" (click)="closeMarkerSelectionOverlay()">Close</button>
+      <!-- Loading/Empty states -->
+      <div class="users-window-content" *ngIf="!aggregatedUsersLoading && aggregatedUsersFiltered.length === 0">
+        <p class="users-window-empty">{{ aggregatedUsersLoading ? 'Loading...' : 'No users found in this area.' }}</p>
+      </div>
+
+      <!-- Users Grid -->
+      <div class="users-grid" *ngIf="!aggregatedUsersLoading && aggregatedUsersFiltered.length > 0">
+        <div class="user-card" *ngFor="let user of aggregatedUsersFiltered">
+          <div class="user-card-avatar">
+            <span>{{ getAggregatedUserInitials(user) }}</span>
+          </div>
+
+          <div class="user-card-info">
+            <div class="user-card-name">{{ getAggregatedUserName(user) }}</div>
+            <div class="user-card-email">{{ getAggregatedUserEmail(user) }}</div>
+          </div>
+
+          <div class="user-card-distance">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="currentColor"/>
+            </svg>
+            <span>{{ getAggregatedUserDistance(user) }}</span>
+          </div>
+
+          <div class="user-card-actions">
+            <button type="button" class="action-btn view-btn" (click)="onViewAggregatedUser(user)">View</button>
+            <button type="button" class="action-btn message-btn" (click)="onMessageAggregatedUser(user)">Message</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

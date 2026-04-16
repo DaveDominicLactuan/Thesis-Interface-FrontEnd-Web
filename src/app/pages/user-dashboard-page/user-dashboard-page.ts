@@ -3,6 +3,7 @@ import { Firestore, collection, collectionData, doc, getDoc, setDoc, serverTimes
 import { Observable, tap, BehaviorSubject, combineLatest, map, Subscription, of, switchMap } from 'rxjs';
 import { ChatService, Chat, Message, TypingState } from '../../services/chat.service';
 import { Auth3Service } from '../../services/auth3';
+import { ImageStorage } from '../../services/image-storage';
 import { Timestamp } from 'firebase/firestore';
 import { RegistrationMapCoordinates } from '../../components/registration-leaflet-map/registration-leaflet-map';
 
@@ -155,6 +156,14 @@ export class UserDashboardPage {
   // Session image viewing state
   selectedSessionImage: SessionImageAsset | null = null;
 
+  // Session Image Collection State (for sessionImage panel)
+  sessionImageCollection: Array<{
+    session: any;
+    images: SessionImageAsset[];
+  }> = [];
+  isSessionImageCollectionLoading = false;
+  sessionImageCollectionError: string | null = null;
+
   // Add office modal state
   showAddOfficeModal = false;
   newOfficeForm = {
@@ -171,6 +180,27 @@ export class UserDashboardPage {
   sessions: any[] = [];
   currentSort: 'time-newest' | 'time-oldest' | 'images-most' | 'images-least' = 'time-newest';
   isSortOverlayOpen = false;
+  sessionSearchTerm = '';
+  isSessionFilterOverlayOpen = false;
+  sessionFilters = {
+    createdBy: '',
+    dateFrom: '',
+    dateTo: ''
+  };
+
+  // Session share modal state
+  showSessionShareModal = false;
+  selectedSessionToShare: SessionImage | null = null;
+  sessionShareSearchTerm = '';
+  shareModalSort: 'time-newest' | 'time-oldest' | 'images-most' | 'images-least' = 'time-newest';
+
+  // Session copy confirmation modal state
+  isSessionCopyConfirmationOpen = false;
+  isSessionCopyInProgress = false;
+  isSessionCopied = false;
+  sessionCopyProgress = 0;
+  sessionCopyStatusText = 'Initializing...';
+  sessionCopyError: string | null = null;
 
   get isOfficeFormComplete(): boolean {
     return [
@@ -265,6 +295,156 @@ export class UserDashboardPage {
 
   }
 
+  // --- Session Share Modal Methods ---
+  openSessionShareModal(): void {
+    this.showSessionShareModal = true;
+    this.selectedSessionToShare = null;
+    this.sessionShareSearchTerm = '';
+    this.shareModalSort = 'time-newest';
+  }
+
+  closeSessionShareModal(): void {
+    this.showSessionShareModal = false;
+    this.selectedSessionToShare = null;
+    this.sessionShareSearchTerm = '';
+  }
+
+  selectSessionForShare(session: SessionImage): void {
+    this.selectedSessionToShare = session;
+  }
+
+  async sendSessionToChat(event?: Event): Promise<void> {
+    if (event) event.preventDefault();
+    if (!this.selectedSessionToShare || !this.activeChat) {
+      console.warn('No session selected or no active chat');
+      return;
+    }
+
+    // Open confirmation modal instead of sending directly
+    this.openSessionCopyConfirmation();
+  }
+
+  // Session copy confirmation modal methods
+  openSessionCopyConfirmation(): void {
+    this.isSessionCopyConfirmationOpen = true;
+    this.isSessionCopyInProgress = false;
+    this.isSessionCopied = false;
+    this.sessionCopyProgress = 0;
+    this.sessionCopyStatusText = 'Ready to copy';
+    this.sessionCopyError = null;
+  }
+
+  closeSessionCopyConfirmation(): void {
+    this.isSessionCopyConfirmationOpen = false;
+    this.isSessionCopyInProgress = false;
+    this.isSessionCopied = false;
+    this.sessionCopyProgress = 0;
+    this.sessionCopyStatusText = 'Initializing...';
+    this.sessionCopyError = null;
+  }
+
+  async confirmSessionCopy(): Promise<void> {
+    if (!this.selectedSessionToShare || !this.currentUserId) {
+      console.error('[SessionCopy] Missing session or user ID');
+      this.sessionCopyError = 'Missing session or user information';
+      return;
+    }
+
+    try {
+      this.isSessionCopyInProgress = true;
+      this.sessionCopyError = null;
+
+      // Copy the session for current user
+      const copiedSession = await this.imageStorage.copySessionForUser(
+        this.selectedSessionToShare,
+        this.currentUserId,
+        (current: number, total: number, status: string) => {
+          this.sessionCopyProgress = Math.round((current / total) * 100);
+          this.sessionCopyStatusText = status;
+        }
+      );
+
+      console.log('[SessionCopy] Session copied successfully:', copiedSession);
+      
+      this.isSessionCopyInProgress = false;
+      this.isSessionCopied = true;
+      this.sessionCopyStatusText = 'Session ready to share!';
+
+      // Auto-send after a short delay
+      setTimeout(() => {
+        this.sendSessionToChatAfterCopy(copiedSession);
+      }, 500);
+    } catch (error) {
+      console.error('[SessionCopy] Error copying session:', error);
+      this.isSessionCopyInProgress = false;
+      this.sessionCopyError = error instanceof Error ? error.message : 'Failed to copy session';
+    }
+  }
+
+  private async sendSessionToChatAfterCopy(copiedSession: any): Promise<void> {
+    if (!this.activeChat) {
+      console.warn('[SessionCopy] No active chat');
+      return;
+    }
+
+    try {
+      const sessionMessage = {
+        type: 'session',
+        sessionId: copiedSession.id,
+        sessionName: copiedSession.name,
+        sessionCreatedAt: copiedSession.created,
+        text: `Shared session: ${copiedSession.name}`
+      };
+
+      // Send the message through the chat service
+      await this.sendMessage();
+      this.closeSessionCopyConfirmation();
+      this.closeSessionShareModal();
+      console.log('[SessionCopy] Session sent to chat:', sessionMessage);
+    } catch (error) {
+      console.error('[SessionCopy] Failed to send session to chat:', error);
+      this.sessionCopyError = 'Session copied but failed to send to chat';
+    }
+  }
+
+  getFilteredShareSessions(): SessionImage[] {
+    let filtered = [...this.sessions];
+
+    // Apply search filter
+    if (this.sessionShareSearchTerm.trim()) {
+      const term = this.sessionShareSearchTerm.toLowerCase();
+      filtered = filtered.filter(
+        session => (session.name || '').toLowerCase().includes(term)
+      );
+    }
+
+    // Apply sort
+    switch (this.shareModalSort) {
+      case 'time-newest':
+        filtered.sort((a, b) => {
+          const timeA = this.resolveTimestampToMillis(a.createdAt);
+          const timeB = this.resolveTimestampToMillis(b.createdAt);
+          return timeB - timeA;
+        });
+        break;
+      case 'time-oldest':
+        filtered.sort((a, b) => {
+          const timeA = this.resolveTimestampToMillis(a.createdAt);
+          const timeB = this.resolveTimestampToMillis(b.createdAt);
+          return timeA - timeB;
+        });
+        break;
+      case 'images-most':
+        filtered.sort((a, b) => (b.imageUrls?.length || 0) - (a.imageUrls?.length || 0));
+        break;
+      case 'images-least':
+        filtered.sort((a, b) => (a.imageUrls?.length || 0) - (b.imageUrls?.length || 0));
+        break;
+    }
+
+    return filtered;
+  }
+
   // --- Map Bottom Sheet Methods ---
   toggleMapBottomSheet(): void {
     this.isMapBottomSheetActive = !this.isMapBottomSheetActive;
@@ -326,6 +506,10 @@ export class UserDashboardPage {
   }
 
   // --- Radius Selection Methods ---
+  openRadiusSelectionOverlay(): void {
+    this.isRadiusSelectionOverlayOpen = true;
+  }
+
   closeRadiusSelectionOverlay(): void {
     this.isRadiusSelectionOverlayOpen = false;
   }
@@ -379,9 +563,77 @@ export class UserDashboardPage {
     }
   }
 
+  onMapEngineerSelected(engineer: any): void {
+    this.selectedMapEngineer = engineer;
+    this.mapSheetAggregatedEngineers = [engineer];
+    this.isMapBottomSheetActive = true;
+    this.mapSheetViewMode = 'detail';
+    this.mapBootstrapStatusVisible = true;
+    this.mapBootstrapStatusText = 'Loaded 1 local marker(s).';
+    this.mapBootstrapStatusTone = 'success';
+  }
+
+  /**
+   * Handle chat initiation from map - triggered when user clicks "Chat" button on engineer
+   */
+  onMapChatInitiated(event: { engineer: any; markerData: any }): void {
+    console.log('[UserDashboardPage] Chat initiated from map:', event);
+    
+    if (!event.engineer || !event.engineer.id) {
+      console.warn('[UserDashboardPage] Invalid engineer data for chat');
+      return;
+    }
+
+    // Use existing chat infrastructure
+    void this.openChatWithUser({
+      id: event.engineer.id,
+      firstName: event.engineer.firstName,
+      lastName: event.engineer.lastName,
+      email: event.engineer.email,
+      role: 'engineer'
+    });
+
+    // Switch to chat panel
+    this.setPanel('chat');
+
+    // Close the map sheet
+    this.isMapBottomSheetActive = false;
+
+    console.log('[UserDashboardPage] Chat initialized with engineer:', {
+      engineerName: `${event.engineer.firstName || ''} ${event.engineer.lastName || ''}`.trim(),
+      location: event.markerData?.payload?.address,
+      distance: event.markerData?.distanceFromCenterMeters
+    });
+  }
+
+  /**
+   * Subscribe to messages for active chat
+   */
+  private subscribeToMessages(): void {
+    if (!this.currentChatId) {
+      console.warn('[UserDashboardPage] No chat ID for subscription');
+      return;
+    }
+
+    try {
+      this.messagesSub?.unsubscribe();
+    } catch {}
+
+    this.messagesSub = this.chatService.getMessages(this.currentChatId).subscribe(
+      (msgs) => {
+        this.messages = msgs || [];
+        console.log('[UserDashboardPage] Messages loaded:', this.messages.length);
+      },
+      (error) => {
+        console.error('[UserDashboardPage] Error loading messages:', error);
+        this.messages = [];
+      }
+    );
+  }
+
   @ViewChild('messagesContainer') private messagesContainer?: ElementRef<HTMLElement>;
 
-  constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service) {
+  constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service, private imageStorage: ImageStorage) {
     const usersRef = collection(this.firestore, 'users');
     this.userProfiles$ = (collectionData(usersRef, { idField: 'id' }) as Observable<UserProfile[]>).pipe(
       tap({
@@ -628,6 +880,61 @@ export class UserDashboardPage {
 
   clearSelectedPendingAccount() {
     this.selectedPendingAccount = null;
+  }
+
+  // Session search and filter methods
+  onSessionSearchChange(value: string): void {
+    this.sessionSearchTerm = value.toLowerCase();
+  }
+
+  openSessionFilterOverlay(): void {
+    this.isSessionFilterOverlayOpen = true;
+  }
+
+  closeSessionFilterOverlay(): void {
+    this.isSessionFilterOverlayOpen = false;
+  }
+
+  resetSessionFilters(): void {
+    this.sessionFilters = {
+      createdBy: '',
+      dateFrom: '',
+      dateTo: ''
+    };
+    this.sessionSearchTerm = '';
+  }
+
+  getFilteredAndSearchedSessions(sessions: SessionImage[]): SessionImage[] {
+    return sessions.filter((session) => {
+      // Search by name or created by
+      const searchMatch = !this.sessionSearchTerm || 
+        (session.name?.toLowerCase().includes(this.sessionSearchTerm)) ||
+        (session.createdBy?.toLowerCase().includes(this.sessionSearchTerm));
+
+      // Filter by creator
+      const createdByMatch = !this.sessionFilters.createdBy ||
+        session.createdBy?.toLowerCase().includes(this.sessionFilters.createdBy.toLowerCase());
+
+      // Filter by date range
+      let dateMatch = true;
+      if (this.sessionFilters.dateFrom || this.sessionFilters.dateTo) {
+        const sessionDate = session.createdAt instanceof Date 
+          ? session.createdAt 
+          : new Date(session.createdAt as string);
+        
+        if (this.sessionFilters.dateFrom) {
+          const fromDate = new Date(this.sessionFilters.dateFrom);
+          dateMatch = dateMatch && sessionDate >= fromDate;
+        }
+        
+        if (this.sessionFilters.dateTo) {
+          const toDate = new Date(this.sessionFilters.dateTo);
+          dateMatch = dateMatch && sessionDate <= toDate;
+        }
+      }
+
+      return searchMatch && createdByMatch && dateMatch;
+    });
   }
 
   onSearch(value: string) {
@@ -937,6 +1244,11 @@ export class UserDashboardPage {
     if (panel !== 'pending') {
       this.clearSelectedPendingAccount();
     }
+    
+    // Load session images when switching to sessionImage panel
+    if (panel === 'sessionImage') {
+      this.loadAllSessionImagesWithS3();
+    }
   }
 
   setSessionFilter(filter: 'all' | 'engineer' | 'user') {
@@ -1169,6 +1481,109 @@ export class UserDashboardPage {
   }
 
   /**
+   * Load all sessions with their images and S3 data for the current user
+   * Organizes sessions and their related images from Firestore and S3
+   */
+  async loadAllSessionImagesWithS3(): Promise<void> {
+    try {
+      this.isSessionImageCollectionLoading = true;
+      this.sessionImageCollectionError = null;
+      this.sessionImageCollection = [];
+
+      const currentUser = this.auth3.getCurrentUser();
+      if (!currentUser) {
+        this.sessionImageCollectionError = 'No authenticated user found';
+        console.error('[loadAllSessionImagesWithS3] No user authenticated');
+        return;
+      }
+
+      const userId = currentUser.uid;
+      console.log('[loadAllSessionImagesWithS3] Loading sessions for user:', userId);
+
+      // Load all sessions for current user from subcollection
+      const sessionsRef = collection(this.firestore, 'users', userId, 'sessions');
+      const sessionsSnapshot = await getDocs(sessionsRef);
+
+      if (sessionsSnapshot.empty) {
+        console.log('[loadAllSessionImagesWithS3] No sessions found for user');
+        this.isSessionImageCollectionLoading = false;
+        return;
+      }
+
+      console.log('[loadAllSessionImagesWithS3] Found', sessionsSnapshot.docs.length, 'sessions');
+
+      // For each session, fetch its images from root sessionsImages collection
+      for (const sessionDoc of sessionsSnapshot.docs) {
+        const session = {
+          id: sessionDoc.id,
+          ...sessionDoc.data(),
+        };
+
+        console.log('[loadAllSessionImagesWithS3] Processing session:', session.id);
+
+        // Fetch images for this session from root-level sessionsImages collection
+        const sessionImages: SessionImageAsset[] = [];
+
+        // Query images by sessionId from root sessionsImages collection
+        const sessionsImagesRef = collection(this.firestore, 'sessionsImages');
+        const imageQuery = query(
+          sessionsImagesRef,
+          where('sessionId', '==', session.id),
+          where('userId', '==', userId)
+        );
+        const imagesSnapshot = await getDocs(imageQuery);
+
+        console.log('[loadAllSessionImagesWithS3] Found', imagesSnapshot.docs.length, 'images for session:', session.id);
+
+        // Process each image and fetch S3 data
+        for (let i = 0; i < imagesSnapshot.docs.length; i++) {
+          const imageDoc = imagesSnapshot.docs[i];
+          const imageData = imageDoc.data() as any;
+
+          // Fetch S3 image if originalS3Key is available
+          let imageUrl: string | null = '';
+          if (imageData.originalS3Key) {
+            try {
+              imageUrl = await this.imageStorage.fetchS3ObjectAsDataUrl(imageData.originalS3Key);
+              console.log('[loadAllSessionImagesWithS3] Fetched S3 image:', imageData.originalS3Key);
+            } catch (error) {
+              console.error('[loadAllSessionImagesWithS3] Error fetching S3 image:', error);
+            }
+          }
+
+          const sessionImageAsset: SessionImageAsset = {
+            id: imageDoc.id,
+            sessionId: session.id,
+            fileName: imageData.filename || imageData.fileName || '',
+            filename: imageData.filename || imageData.fileName || '',
+            name: imageData.name || imageData.originalName || 'Image',
+            originalName: imageData.originalName || '',
+            imageUrl: imageUrl,
+            imageUrls: imageUrl ? [imageUrl] : [],
+            originalUrl: imageData.originalS3Url || '',
+            ...imageData,
+          };
+
+          sessionImages.push(sessionImageAsset);
+        }
+
+        // Add to collection
+        this.sessionImageCollection.push({
+          session: session,
+          images: sessionImages,
+        });
+      }
+
+      console.log('[loadAllSessionImagesWithS3] Loaded', this.sessionImageCollection.length, 'sessions with images');
+      this.isSessionImageCollectionLoading = false;
+    } catch (error) {
+      console.error('[loadAllSessionImagesWithS3] Error:', error);
+      this.sessionImageCollectionError = 'Failed to load session images';
+      this.isSessionImageCollectionLoading = false;
+    }
+  }
+
+  /**
    * Navigate to session image view
    */
   viewSessionImages(session: SessionImage): void {
@@ -1205,6 +1620,36 @@ export class UserDashboardPage {
   selectSessionImageForMetadata(image: SessionImageAsset): void {
     this.selectedSessionImage = image;
     console.log('[DashboardPage] Selected image for metadata:', image);
+  }
+
+  /**
+   * Get display title for a session
+   */
+  getSessionCollectionTitle(session: any): string {
+    return session?.name || 'Untitled Session';
+  }
+
+  /**
+   * Get display date for a session
+   */
+  getSessionCollectionDate(session: any): string {
+    if (!session?.created) return 'Unknown Date';
+    const date = new Date(session.created);
+    return date.toLocaleDateString();
+  }
+
+  /**
+   * Get session creator info
+   */
+  getSessionCollectionCreator(session: any): string {
+    return session?.createdBy || session?.userId || 'Unknown';
+  }
+
+  /**
+   * Get image count for a session in the collection
+   */
+  getSessionCollectionImageCount(images: SessionImageAsset[]): number {
+    return images?.length || 0;
   }
 
   /**

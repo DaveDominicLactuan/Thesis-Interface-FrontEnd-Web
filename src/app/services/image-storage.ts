@@ -4,6 +4,8 @@ import { Auth, User } from '@angular/fire/auth';
 import { Observable, BehaviorSubject, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
 import { Timestamp } from 'firebase/firestore';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { fromCognitoIdentityPool } from '@aws-sdk/credential-providers';
 
 // Image object stored in a session
 export interface StoredImage {
@@ -72,15 +74,93 @@ export class ImageStorage {
   private currentImage$ = new BehaviorSubject<StoredImage | null>(null);
   private sessionImages$ = new BehaviorSubject<ImageSession[]>([]);
 
+  // S3 Configuration
+  private bucketName = 'my-angular-test-bucket-12345';
+  private region = 'ap-southeast-2';
+  private identityPoolId = 'ap-southeast-2:e70f96d9-6860-4f80-9bf8-082d2661b665';
+  private s3Client: S3Client;
+  private readonly FIRESTORE_DOC_MAX_BYTES = 900_000;
+
   constructor(private firestore: Firestore, private auth: Auth) {
     this.initializeStorage();
+    this.s3Client = new S3Client({
+      region: this.region,
+      credentials: fromCognitoIdentityPool({
+        clientConfig: { region: this.region },
+        identityPoolId: this.identityPoolId,
+      }),
+    });
   }
 
   private initializeStorage(): void {
     // Initialize on load
   }
 
+  private getCurrentUserId(): string | null {
+    return this.auth.currentUser?.uid ?? null;
+  }
+
   // ==================== File Upload Methods ====================
+
+  /** Read a file as ArrayBuffer */
+  private readAsArrayBuffer(file: File): Promise<ArrayBuffer> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  /** Upload a file to S3 and return the URL */
+  async uploadFile(file: File): Promise<string> {
+    const fileName = file.name || `upload-${Date.now()}`;
+
+    try {
+      const fileBuffer = await this.readAsArrayBuffer(file);
+      const uint8Array = new Uint8Array(fileBuffer);
+      const params = {
+        Bucket: this.bucketName,
+        Key: fileName,
+        Body: uint8Array,
+        ContentType: file.type
+      };
+
+      const command = new PutObjectCommand(params);
+      await this.s3Client.send(command);
+
+      const finalUrl = `https://${this.bucketName}.s3.${this.region}.amazonaws.com/${fileName}`;
+      console.log('[ImageStorage] File uploaded successfully:', finalUrl);
+      return finalUrl;
+    } catch (error: any) {
+      console.error('[ImageStorage] Error uploading file to S3:', error);
+      throw error;
+    }
+  }
+
+  /** Handle file selection from input event */
+  onFileSelected(event: any): File | null {
+    const fileList: FileList = event.target.files;
+    if (fileList && fileList.length > 0) {
+      return fileList[0];
+    }
+    return null;
+  }
+
+  /** Main upload method that handles file upload and storage */
+  async upload(file: File, sessionId?: string): Promise<string | null> {
+    if (!file) {
+      console.error('[ImageStorage] No file provided');
+      return null;
+    }
+
+    try {
+      return await this.uploadFile(file);
+    } catch (error) {
+      console.error('[ImageStorage] Upload failed:', error);
+      return null;
+    }
+  }
 
   /**
    * Upload original image to S3/Firestore with session-scoped filename
@@ -98,31 +178,23 @@ export class ImageStorage {
       }
 
       const userId = currentUser.uid;
+      const uint8Array = this.dataUrlToUint8Array(dataUrl);
       const s3Key = `${userId}/${sessionId}/original/${originalFilename}`;
       
-      // Store metadata in Firestore
-      const sessionImageRef = doc(
-        collection(this.firestore, 'users', userId, 'sessionImages'),
-        this.generateSessionFilename({
-          sessionId,
-          filename: originalFilename,
-          imageType: 'original',
-        })
-      );
-
-      const imageData = {
-        s3Key,
-        originalName: originalFilename,
-        sessionId,
-        userId,
-        createdAt: serverTimestamp(),
-        imageType: 'original',
+      // Upload to S3
+      const params = {
+        Bucket: this.bucketName,
+        Key: s3Key,
+        Body: uint8Array,
+        ContentType: 'image/jpeg'
       };
 
-      await setDoc(sessionImageRef, imageData);
+      const command = new PutObjectCommand(params);
+      await this.s3Client.send(command);
 
-      // For web, we'll store the base64 directly or return a local URL
-      const url = dataUrl; // In production, this would be the S3 URL
+      const url = `https://${this.bucketName}.s3.${this.region}.amazonaws.com/${s3Key}`;
+      console.log('[uploadSessionImageOriginal] Uploaded to S3:', url);
+      
       return { url, s3Key };
     } catch (error) {
       console.error('[uploadSessionImageOriginal] Error:', error);
@@ -146,29 +218,23 @@ export class ImageStorage {
       }
 
       const userId = currentUser.uid;
+      const uint8Array = this.dataUrlToUint8Array(dataUrl);
       const s3Key = `${userId}/${sessionId}/withBoxes/${originalFilename}`;
 
-      const sessionImageRef = doc(
-        collection(this.firestore, 'users', userId, 'sessionImages'),
-        this.generateSessionFilename({
-          sessionId,
-          filename: originalFilename,
-          imageType: 'withBoxes',
-        })
-      );
-
-      const imageData = {
-        s3Key,
-        originalName: originalFilename,
-        sessionId,
-        userId,
-        createdAt: serverTimestamp(),
-        imageType: 'withBoxes',
+      // Upload to S3
+      const params = {
+        Bucket: this.bucketName,
+        Key: s3Key,
+        Body: uint8Array,
+        ContentType: 'image/jpeg'
       };
 
-      await setDoc(sessionImageRef, imageData);
+      const command = new PutObjectCommand(params);
+      await this.s3Client.send(command);
 
-      const url = dataUrl;
+      const url = `https://${this.bucketName}.s3.${this.region}.amazonaws.com/${s3Key}`;
+      console.log('[uploadSessionImageWithBoxes] Uploaded to S3:', url);
+      
       return { url, s3Key };
     } catch (error) {
       console.error('[uploadSessionImageWithBoxes] Error:', error);
@@ -188,6 +254,157 @@ export class ImageStorage {
       u8arr[i] = bstr.charCodeAt(i);
     }
     return u8arr;
+  }
+
+  /** Estimate data URL size in bytes */
+  private estimateDataUrlBytes(url: string): number {
+    const commaIdx = url.indexOf(',');
+    if (commaIdx === -1) return 0;
+    const b64 = url.slice(commaIdx + 1);
+    const padding = (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
+    return Math.floor((b64.length * 3) / 4) - padding;
+  }
+
+  private async clampDataUrlToBytes(dataUrl: string | null | undefined, maxBytes: number): Promise<string | null> {
+    if (!dataUrl) return null;
+    if (this.estimateDataUrlBytes(dataUrl) <= maxBytes) return dataUrl;
+    if (typeof document === 'undefined') return null;
+
+    try {
+      const img = document.createElement('img');
+      img.src = dataUrl;
+      await new Promise(resolve => img.onload = resolve);
+
+      const canvas = document.createElement('canvas');
+      let quality = 0.9;
+      let result = dataUrl;
+
+      while (quality > 0.1) {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(img, 0, 0);
+        result = canvas.toDataURL('image/jpeg', quality);
+        if (this.estimateDataUrlBytes(result) <= maxBytes) return result;
+        quality -= 0.1;
+      }
+
+      return result;
+    } catch (e) {
+      console.error('[clampDataUrlToBytes] Error:', e);
+    }
+
+    return null;
+  }
+
+  /**
+   * Fetch a single S3 object by key and convert to base64 data URL
+   * @param s3Key The S3 object key to fetch
+   * @returns Promise<string> Base64 data URL or null on failure
+   */
+  async fetchS3ObjectAsDataUrl(s3Key: string): Promise<string | null> {
+    try {
+      const params = {
+        Bucket: this.bucketName,
+        Key: s3Key,
+      };
+
+      const command = new GetObjectCommand(params);
+      const response = await this.s3Client.send(command);
+
+      if (!response.Body) return null;
+
+      const buffer = await response.Body.transformToByteArray();
+      const blob = new Blob([buffer], { type: response.ContentType || 'image/jpeg' });
+      
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    } catch (error) {
+      console.error('[fetchS3ObjectAsDataUrl] Error:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Fetch session images from Firestore and S3, with progress tracking
+   * @param sessionId The session ID to fetch
+   * @param userId The user ID for query filtering
+   * @param onProgress Optional callback for progress updates: (current: number, total: number) => void
+   * @returns Promise<void> Updates this.images with fetched S3 data
+   */
+  async fetchSessionImagesFromS3(
+    sessionId: string,
+    userId: string,
+    onProgress?: (current: number, total: number) => void
+  ): Promise<void> {
+    try {
+      const sessionImagesRef = collection(this.firestore, 'users', userId, 'sessionImages');
+      const sessionImagesQuery = query(sessionImagesRef, where('sessionId', '==', sessionId));
+      
+      const querySnapshot = await getDocs(sessionImagesQuery);
+      const images: StoredImage[] = [];
+      const total = querySnapshot.docs.length;
+
+      for (let i = 0; i < querySnapshot.docs.length; i++) {
+        const docSnap = querySnapshot.docs[i];
+        const data = docSnap.data() as any;
+        
+        onProgress?.(i, total);
+
+        if (data.originalS3Key) {
+          const original = await this.fetchS3ObjectAsDataUrl(data.originalS3Key);
+          
+          const image: StoredImage = {
+            filename: data.filename || docSnap.id,
+            timestamp: new Date().toISOString(),
+            original: original || '',
+            sessionId,
+            userId,
+            originalS3Key: data.originalS3Key,
+            ...data,
+          };
+          images.push(image);
+        }
+      }
+
+      for (const image of images) {
+        await this.addImageIfNotExists(image, sessionId);
+      }
+
+      onProgress?.(total, total);
+    } catch (error) {
+      console.error('[fetchSessionImagesFromS3] Error:', error);
+    }
+  }
+
+  /**
+   * Log and confirm the complete S3/Firestore integration workflow
+   * @param sessionId Session ID to verify
+   * @param imageFilenames Optional array of filenames to verify
+   */
+  async logSaveWorkflowStatus(sessionId: string, imageFilenames?: string[]): Promise<void> {
+    try {
+      console.log(`[ImageStorage] ====== WORKFLOW STATUS FOR SESSION: ${sessionId} ======`);
+      const session = this.getSession(sessionId);
+      console.log(`[ImageStorage] Session Name: ${session?.name}`);
+      console.log(`[ImageStorage] Session Images: ${session?.imageKeys.length || 0}`);
+      
+      if (imageFilenames && imageFilenames.length > 0) {
+        console.log(`[ImageStorage] Verifying ${imageFilenames.length} filenames...`);
+        for (const filename of imageFilenames) {
+          const image = this.images.get(filename);
+          console.log(`  - ${filename}: ${image ? 'FOUND' : 'NOT FOUND'}`);
+        }
+      }
+      console.log(`[ImageStorage] ====== END WORKFLOW STATUS ======`);
+    } catch (error) {
+      console.error('[logSaveWorkflowStatus] Error:', error);
+    }
   }
 
   /**
@@ -226,6 +443,69 @@ export class ImageStorage {
       }
     } catch (error) {
       console.error('[fetchSessionImages] Error:', error);
+    }
+  }
+
+  /**
+   * Fetch all user images from Firestore/S3 that start with 'user' prefix
+   * @param onProgress Optional callback for progress updates: (current: number, total: number) => void
+   * @returns Promise<StoredImage[]> Array of user images fetched from S3
+   */
+  async fetchAllUserImagesFromS3(
+    onProgress?: (current: number, total: number) => void
+  ): Promise<StoredImage[]> {
+    try {
+      const allImages: StoredImage[] = [];
+      let continuationToken: string | undefined;
+      let totalProcessed = 0;
+
+      // List all objects in S3 bucket
+      while (true) {
+        const listCommand = new ListObjectsV2Command({
+          Bucket: this.bucketName,
+          ContinuationToken: continuationToken,
+          MaxKeys: 1000,
+        });
+
+        const listResponse = await this.s3Client.send(listCommand);
+        const contents = listResponse.Contents || [];
+        
+        onProgress?.(totalProcessed, totalProcessed + contents.length);
+
+        // Fetch each object from S3
+        for (const obj of contents) {
+          if (obj.Key && !obj.Key.endsWith('/')) {
+            try {
+              const imageUrl = await this.fetchS3ObjectAsDataUrl(obj.Key);
+              
+              const image: StoredImage = {
+                filename: obj.Key.split('/').pop() || obj.Key,
+                timestamp: obj.LastModified?.toISOString() || new Date().toISOString(),
+                original: imageUrl || '',
+                originalS3Key: obj.Key,
+              };
+              
+              allImages.push(image);
+              totalProcessed++;
+              onProgress?.(totalProcessed, totalProcessed);
+            } catch (error) {
+              console.warn('[fetchAllUserImagesFromS3] Failed to fetch object:', obj.Key, error);
+            }
+          }
+        }
+
+        // Check if there are more results
+        if (!listResponse.IsTruncated || !listResponse.NextContinuationToken) {
+          break;
+        }
+        continuationToken = listResponse.NextContinuationToken;
+      }
+
+      onProgress?.(totalProcessed, totalProcessed);
+      return allImages;
+    } catch (error) {
+      console.error('[fetchAllUserImagesFromS3] Error listing S3 objects:', error);
+      return [];
     }
   }
 
@@ -548,6 +828,317 @@ export class ImageStorage {
     } catch (error) {
       console.error('[loadUserSessions] Error:', error);
       return [];
+    }
+  }
+
+  // ==================== S3 Deletion Methods ====================
+
+  /**
+   * Delete a single S3 object by key
+   * @param s3Key The S3 object key to delete
+   * @returns Promise<boolean> True if deletion succeeded
+   */
+  async deleteS3Object(s3Key: string): Promise<boolean> {
+    try {
+      const params = {
+        Bucket: this.bucketName,
+        Key: s3Key,
+      };
+
+      const command = new DeleteObjectCommand(params);
+      await this.s3Client.send(command);
+      console.log('[ImageStorage] S3 object deleted:', s3Key);
+      return true;
+    } catch (error) {
+      console.error('[ImageStorage] Error deleting S3 object:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Delete multiple S3 objects by array of keys
+   * @param s3Keys Array of S3 object keys to delete
+   * @param onProgress Optional callback for progress updates: (current: number, total: number) => void
+   * @returns Promise with deletion results
+   */
+  async deleteMultipleS3Objects(
+    s3Keys: string[],
+    onProgress?: (current: number, total: number) => void
+  ): Promise<{ successful: number; failed: number }> {
+    const results = { successful: 0, failed: 0 };
+
+    for (let i = 0; i < s3Keys.length; i++) {
+      const success = await this.deleteS3Object(s3Keys[i]);
+      if (success) {
+        results.successful++;
+      } else {
+        results.failed++;
+      }
+      onProgress?.(i + 1, s3Keys.length);
+    }
+
+    console.log(`[ImageStorage.deleteMultipleS3Objects] Deleted ${results.successful}/${s3Keys.length} S3 objects`);
+    return results;
+  }
+
+  /**
+   * Delete a session and all its related resources (Firestore session, images, and S3 objects)
+   * @param sessionId The session ID to delete
+   * @param onProgress Optional callback for progress updates: (stage: string, current: number, total: number) => void
+   * @returns Promise<boolean> True if deletion succeeded
+   */
+  async deleteSessionAndResources(
+    sessionId: string,
+    onProgress?: (stage: string, current: number, total: number) => void
+  ): Promise<boolean> {
+    try {
+      const userId = this.getCurrentUserId();
+      if (!userId) {
+        console.error('[deleteSessionAndResources] No authenticated user');
+        return false;
+      }
+
+      onProgress?.('Fetching session', 0, 100);
+      
+      const session = this.getSession(sessionId);
+      if (!session) {
+        console.error('[deleteSessionAndResources] Session not found:', sessionId);
+        return false;
+      }
+
+      onProgress?.('Collecting S3 keys', 10, 100);
+
+      // Collect all S3 keys for this session
+      const s3Keys: string[] = [];
+      const sessionImagesRef = collection(this.firestore, 'users', userId, 'sessionImages');
+      const sessionImagesQuery = query(sessionImagesRef, where('sessionId', '==', sessionId));
+      const querySnapshot = await getDocs(sessionImagesQuery);
+
+      querySnapshot.forEach((docSnap) => {
+        const data = docSnap.data() as any;
+        if (data.originalS3Key) s3Keys.push(data.originalS3Key);
+        if (data.withBoxesS3Key) s3Keys.push(data.withBoxesS3Key);
+      });
+
+      onProgress?.('Deleting S3 objects', 20, 100);
+
+      // Delete S3 objects
+      const s3Results = await this.deleteMultipleS3Objects(s3Keys, (current, total) => {
+        onProgress?.('Deleting S3 objects', 20 + ((current / total) * 40), 100);
+      });
+
+      onProgress?.('Deleting Firestore documents', 60, 100);
+
+      // Delete Firestore documents
+      const batch = writeBatch(this.firestore);
+      querySnapshot.forEach((docSnap) => {
+        batch.delete(docSnap.ref);
+      });
+
+      // Delete session document
+      const sessionRef = doc(collection(this.firestore, 'users', userId, 'sessions'), sessionId);
+      batch.delete(sessionRef);
+
+      await batch.commit();
+
+      onProgress?.('Cleaning up local storage', 85, 100);
+
+      // Remove session and associated images from local storage
+      this.removeSession(sessionId);
+      for (const imageKey of session.imageKeys) {
+        this.images.delete(imageKey);
+      }
+
+      onProgress?.('Complete', 100, 100);
+      console.log(`[deleteSessionAndResources] Session ${sessionId} and all resources deleted successfully`);
+      return true;
+    } catch (error) {
+      console.error('[deleteSessionAndResources] Error:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Delete a StoredImage from Firestore 'images' collection.
+   * Queries by timestamp and filename to find matching document(s).
+   */
+  private async deleteImageFromFirestore(image: StoredImage): Promise<void> {
+    try {
+      const userId = this.getCurrentUserId();
+      if (!userId) return;
+
+      const imagesRef = collection(this.firestore, 'users', userId, 'images');
+      const q = query(imagesRef, where('filename', '==', image.filename));
+      const querySnapshot = await getDocs(q);
+
+      const batch = writeBatch(this.firestore);
+      querySnapshot.forEach((docSnap) => {
+        batch.delete(docSnap.ref);
+      });
+      await batch.commit();
+    } catch (error) {
+      console.error('[deleteImageFromFirestore] Error:', error);
+    }
+  }
+
+  /**
+   * Delete a session from Firestore 'sessionsImages' collection.
+   */
+  private async deleteSessionFromFirestore(sessionId: string): Promise<void> {
+    try {
+      const userId = this.getCurrentUserId();
+      if (!userId) return;
+
+      const sessionRef = doc(collection(this.firestore, 'users', userId, 'sessions'), sessionId);
+      await deleteDoc(sessionRef);
+    } catch (error) {
+      console.error('[deleteSessionFromFirestore] Error:', error);
+    }
+  }
+
+  /**
+   * Transform an image filename to use a new userId
+   * Format: userID:oldUserIdpart...sessionId:sessionIdpart...
+   * Replace the old userId with new userId while preserving the rest
+   * @param originalKey Original image key/filename
+   * @param newUserId New user ID to use
+   * @returns Transformed filename with new userId
+   */
+  transformImageFilenameUserId(originalKey: string, newUserId: string): string {
+    // Format: userID:abc123sessionId:xyz789img1crack1041120261109original.jpg
+    // Extract parts and rebuild with new userId
+    const userIdMatch = originalKey.match(/userID:([^:]+)/);
+    const sessionIdMatch = originalKey.match(/sessionId:([^i]+)/);
+    
+    if (!sessionIdMatch) {
+      // If format is not recognized, just add userId prefix
+      return `userID:${newUserId}${originalKey}`;
+    }
+
+    const sessionId = sessionIdMatch[1];
+    const afterSessionId = originalKey.substring(originalKey.indexOf(sessionId) + sessionId.length);
+    
+    return `userID:${newUserId}sessionId:${sessionId}${afterSessionId}`;
+  }
+
+  /**
+   * Copy a session with transformed filenames for a new user
+   * This creates a new session from an existing one, transforming image filenames and userId
+   * @param originalSession Original session to copy
+   * @param newUserId New user ID for the copy
+   * @param onProgress Optional progress callback
+   * @returns Promise<ImageSession> The new copied session
+   */
+  async copySessionForUser(
+    originalSession: any,
+    newUserId: string,
+    onProgress?: (current: number, total: number, status: string) => void
+  ): Promise<ImageSession> {
+    try {
+      const updateProgress = (current: number, total: number, status: string) => {
+        if (onProgress) {
+          onProgress(Math.min(current, total), total, status);
+        }
+      };
+
+      updateProgress(5, 100, 'Initializing session copy...');
+
+      // Step 1: Create NEW session with unique ID
+      const newSessionId = `s-${Date.now()}`;
+      console.log('[ImageStorage] Original session ID:', originalSession.id);
+      console.log('[ImageStorage] New copied session ID:', newSessionId);
+
+      // Fetch original session images from Firestore
+      const sessionImagesRef = collection(this.firestore, `users/${originalSession.userId}/sessions/${originalSession.id}/images`);
+      const imagesSnapshot = await getDocs(sessionImagesRef);
+      
+      const newSession: ImageSession = {
+        id: newSessionId,
+        name: originalSession.name,
+        imageKeys: [],
+        created: new Date().toISOString(),
+        totalBoundingBoxes: originalSession.totalBoundingBoxes || 0,
+        userId: newUserId,
+        sessionId: newSessionId
+      };
+
+      updateProgress(15, 100, 'Fetching images from Firestore...');
+
+      // Step 2: Fetch and transform images
+      const transformedImages: StoredImage[] = [];
+      const totalImages = imagesSnapshot.docs.length;
+
+      for (let i = 0; i < imagesSnapshot.docs.length; i++) {
+        const docSnapshot = imagesSnapshot.docs[i];
+        const originalImage = docSnapshot.data() as StoredImage;
+        const imageKey = originalImage.filename;
+
+        updateProgress(
+          15 + ((i) / totalImages) * 40,
+          100,
+          `Processing image ${i + 1}/${totalImages}...`
+        );
+
+        // Transform filename to use new userId
+        const newFilename = this.transformImageFilenameUserId(imageKey, newUserId);
+
+        const transformedImage: StoredImage = {
+          ...originalImage,
+          filename: newFilename,
+          userId: newUserId,
+          sessionId: newSession.id
+        };
+
+        transformedImages.push(transformedImage);
+        console.log('[ImageStorage] Transformed image:', newFilename);
+      }
+
+      // Update session imageKeys with new filenames
+      newSession.imageKeys = transformedImages.map(img => img.filename);
+
+      updateProgress(60, 100, 'Storing images to Firestore...');
+
+      // Step 3: Store transformed images to Firestore
+      for (let i = 0; i < transformedImages.length; i++) {
+        const image = transformedImages[i];
+        const imagesCollection = collection(this.firestore, `users/${newUserId}/sessions/${newSessionId}/images`);
+        const imageDoc = doc(imagesCollection, image.filename);
+        await setDoc(imageDoc, image);
+        updateProgress(60 + ((i + 1) / transformedImages.length) * 25, 100, `Storing image ${i + 1}/${transformedImages.length}...`);
+      }
+
+      updateProgress(85, 100, 'Saving session...');
+
+      // Step 4: Save session to Firestore
+      const sessionsCollection = collection(this.firestore, `users/${newUserId}/sessions`);
+      const sessionDoc = doc(sessionsCollection, newSessionId);
+      await setDoc(sessionDoc, {
+        id: newSession.id,
+        name: newSession.name,
+        imageKeys: newSession.imageKeys,
+        created: newSession.created,
+        totalBoundingBoxes: newSession.totalBoundingBoxes,
+        userId: newSession.userId,
+      });
+
+      updateProgress(100, 100, 'Session copy completed!');
+
+      console.log('[ImageStorage] ====== SESSION COPY COMPLETED ======');
+      console.log('[ImageStorage] ORIGINAL SESSION (unchanged):');
+      console.log(`  - ID: ${originalSession.id}`);
+      console.log(`  - User: ${originalSession.userId}`);
+      console.log(`  - Name: ${originalSession.name}`);
+      console.log('[ImageStorage] NEW COPIED SESSION (current user):');
+      console.log(`  - ID: ${newSession.id}`);
+      console.log(`  - User: ${newUserId}`);
+      console.log(`  - Name: ${newSession.name}`);
+      console.log(`  - Images: ${transformedImages.length}`);
+      console.log('[ImageStorage] ====== END SESSION COPY ======');
+
+      return newSession;
+    } catch (error) {
+      console.error('[ImageStorage] Error during session copy:', error);
+      throw error;
     }
   }
 

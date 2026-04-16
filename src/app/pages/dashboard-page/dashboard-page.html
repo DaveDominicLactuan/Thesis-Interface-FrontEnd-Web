@@ -46,6 +46,10 @@
 					<img class="side-link__icon" src="/Icon/sessionsIcon.png" alt="" aria-hidden="true" />
 					User Sessions
 				</button>
+<button class="side-link" [class.is-active]="activePanel === 'allSessionImages'" (click)="setPanel('allSessionImages')">
+				<img class="side-link__icon" src="/Icon/sessionsIcon.png" alt="" aria-hidden="true" />
+				All Session Images
+				</button>
 
 				<div class="sidebar__divider"></div>
 
@@ -55,7 +59,7 @@
 					<img class="side-link__icon" src="/Icon/mapWithMarkersIcon.png" alt="" aria-hidden="true" />
 					Location/Office
 				</button>
-				<button class="side-link" [class.is-active]="activePanel === 'mapView'" (click)="setPanel('mapView')">
+				<button class="side-link" [class.is-active]="activePanel === 'network'" (click)="setPanel('network')">
 					<img class="side-link__icon" src="/Icon/mapWithMarkersIcon.png" alt="" aria-hidden="true" />
 					Map
 				</button>
@@ -65,13 +69,27 @@
 
 		<main class="content">
 			<div class="content__header">
-				<div class="pill">{{ panelPillLabel }}</div>
-				<h2>{{ panelHeaderTitle }}</h2>
+				<div class="content__header-text">
+					<div class="pill">{{ panelPillLabel }}</div>
+					<h2>{{ panelHeaderTitle }}</h2>
+				</div>
+				<button 
+					class="filter-button" 
+					type="button" 
+					(click)="openFilterModal()"
+					*ngIf="activePanel === 'accounts' || activePanel === 'softDeletedAccounts' || activePanel === 'pending'"
+					aria-label="Open filter"
+				>
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+						<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+					</svg>
+					Filter
+				</button>
 			</div>
 
 			<ng-container *ngIf="activeUserProfiles$ | async as userProfiles">
 				<section class="list" *ngIf="activePanel === 'accounts'">
-					<article class="card" *ngFor="let profile of userProfiles">
+					<article class="card" *ngFor="let profile of applyFilters(userProfiles)">
 						<div class="avatar"></div>
 						<div class="card__rows">
 							<p><strong>Full Name:</strong> {{ getFullName(profile) }}</p>
@@ -82,17 +100,17 @@
 							<button class="account-action account-action--soft" type="button" (click)="softDeleteProfile(profile, $event)">Soft Delete</button>
 						</div>
 					</article>
-					<p class="empty-state" *ngIf="!userProfiles.length">No active accounts found.</p>
+					<p class="empty-state" *ngIf="!applyFilters(userProfiles).length">No active accounts found.</p>
 				</section>
 			</ng-container>
 
 			<ng-container *ngIf="softDeletedUserProfiles$ | async as softDeletedProfiles">
 				<section class="list" *ngIf="activePanel === 'softDeletedAccounts'">
-					<article class="card" *ngFor="let profile of softDeletedProfiles">
+					<article class="card" *ngFor="let profile of applyFilters(softDeletedProfiles)">
 						<div class="avatar"></div>
 						<div class="card__rows">
 							<p><strong>Full Name:</strong> {{ getFullName(profile) }}</p>
-							<p><strong>Deleted At:</strong> {{ formatCreatedAt(profile.softDeletedAt) }}</p>
+							<p><strong>Deleted At:</strong> {{ formatCreatedAt(getDeletedAtTime(profile)) }}</p>
 							<p><strong>Email:</strong> {{ profile.email || 'email' }}</p>
 						</div>
 						<div class="card__actions card__actions--stack">
@@ -100,7 +118,7 @@
 							<button class="account-action account-action--hard" type="button" (click)="openHardDeletePrompt(profile, $event)">Hard Delete</button>
 						</div>
 					</article>
-					<p class="empty-state" *ngIf="!softDeletedProfiles.length">No soft deleted accounts found.</p>
+					<p class="empty-state" *ngIf="!applyFilters(softDeletedProfiles).length">No soft deleted accounts found.</p>
 				</section>
 			</ng-container>
 
@@ -158,7 +176,7 @@
 						<section class="list">
 							<article
 								class="card"
-								*ngFor="let profile of pendingAccounts"
+								*ngFor="let profile of applyFilters(pendingAccounts)"
 								[class.is-selected]="selectedPendingAccount?.id === profile.id"
 								(click)="setSelectedPendingAccount(profile)"
 							>
@@ -170,6 +188,7 @@
 									<p><strong>Status:</strong> {{ profile.status || 'pending' }}</p>
 								</div>
 							</article>
+							<p class="empty-state" *ngIf="!applyFilters(pendingAccounts).length">No pending accounts found.</p>
 						</section>
 					</ng-template>
 				</ng-container>
@@ -215,8 +234,14 @@
 				</ng-template>
 			</section>
 
-			<section class="network-panel" *ngIf="activePanel === 'mapView'">
-				<app-leaflet-map (engineerSelected)="openChatWithUserFromMap($event)"></app-leaflet-map>
+			<section class="network-panel" *ngIf="activePanel === 'network'" style="background-color: #ffffff;">
+				<div class="map-view">
+					<!-- Leaflet Map Component (fully self-contained with all UI) -->
+					<app-leaflet-map 
+						(engineerSelected)="onMapEngineerSelected($event)"
+						(chatInitiated)="onMapChatInitiated($event)">
+					</app-leaflet-map>
+				</div>
 			</section>
 
 			<div class="add-office-overlay" *ngIf="showAddOfficeModal" (click)="closeAddOfficeModal()" aria-modal="true" role="dialog" aria-label="Add Address">
@@ -309,23 +334,234 @@
 					</div>
 				</div>
 			</div>
-		<ng-container *ngIf="sessionImages$ | async as sessions">				<section class="session-grid" *ngIf="activePanel === 'sessions'">
-					<article
-						class="session-card"
-						*ngFor="let session of filteredSessions(sessions)"
+
+			<div class="filter-overlay" *ngIf="showFilterModal" (click)="closeFilterModal()" aria-modal="true" role="dialog" aria-label="Filter Accounts">
+				<div class="filter-modal" (click)="$event.stopPropagation()">
+					<h2 class="filter-modal__title">Filter Accounts</h2>
+					<p class="filter-modal__subtitle">Refine your results</p>
+
+					<div class="filter-modal__content">
+						<section class="filter-section">
+							<h3 class="filter-section__title">Account Info</h3>
+							
+							<div class="filter-field">
+								<label class="filter-label">Account Name</label>
+								<input 
+									type="text" 
+									class="filter-input" 
+									[(ngModel)]="filters.accountName" 
+									name="accountName"
+									placeholder="Search by name"
+									autocomplete="off"
+								/>
+							</div>
+
+							<div class="filter-field">
+								<label class="filter-label">Account ID</label>
+								<input 
+									type="text" 
+									class="filter-input" 
+									[(ngModel)]="filters.accountId" 
+									name="accountId"
+									placeholder="Search by ID"
+									autocomplete="off"
+								/>
+							</div>
+
+							<div class="filter-field">
+								<label class="filter-label">Type</label>
+								<select class="filter-input filter-select" [(ngModel)]="filters.type" name="type">
+									<option value="">Select type</option>
+									<option value="engineer">Engineer</option>
+									<option value="user">User</option>
+									<option value="admin">Admin</option>
+								</select>
+							</div>
+						</section>
+
+						<section class="filter-section">
+							<h3 class="filter-section__title">Date Range</h3>
+							
+							<div class="filter-date-range">
+								<div class="filter-field">
+									<label class="filter-label">From</label>
+									<input 
+										type="date" 
+										class="filter-input" 
+										[(ngModel)]="filters.dateFrom" 
+										name="dateFrom"
+									/>
+								</div>
+								<div class="filter-field">
+									<label class="filter-label">To</label>
+									<input 
+										type="date" 
+										class="filter-input" 
+										[(ngModel)]="filters.dateTo" 
+										name="dateTo"
+									/>
+								</div>
+							</div>
+						</section>
+					</div>
+
+					<div class="filter-actions">
+						<button class="filter-button-reset" type="button" (click)="resetFilters()">Reset</button>
+						<button class="filter-button-apply" type="button" (click)="closeFilterModal()">Apply Filters</button>
+					</div>
+				</div>
+			</div>
+
+		<ng-container *ngIf="sessionImages$ | async as sessions">
+			<!-- Sessions Panel with Sort and List -->
+			<section class="sessions-panel" *ngIf="activePanel === 'sessions'">
+				<!-- Sessions Header with Search and Controls -->
+				<div class="sessions-header">
+					<h2 class="sessions-title">{{ sessionHeaderTitle }}</h2>
+					<div class="sessions-controls">
+						<div class="sessions-search-wrapper">
+							<svg class="sessions-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M11 19C15.4183 19 19 15.4183 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+								<path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+							</svg>
+							<input 
+								type="text" 
+								class="sessions-search-input" 
+								placeholder="Search sessions..."
+								[(ngModel)]="sessionSearchTerm"
+								(input)="onSessionSearchChange($event.target.value)"
+							/>
+						</div>
+						<button 
+							class="sessions-filter-btn" 
+							type="button" 
+							(click)="openSessionFilterOverlay()"
+							title="Filter sessions"
+							aria-label="Filter sessions"
+						>
+							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M3 6h18M7 12h10M9 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+							</svg>
+							Filter
+						</button>
+						<button 
+							class="sessions-sort-btn" 
+							(click)="showSortOverlay()" 
+							type="button" 
+							title="Sort sessions" 
+							aria-label="Sort sessions"
+						>
+							<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M5 3v14M15 3v14M5 9h10M5 14h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+							</svg>
+							Sort: Most Recent
+						</button>
+					</div>
+				</div>
+
+				<!-- Sort Overlay Menu -->
+				<div *ngIf="isSortOverlayOpen" class="sort-overlay" (click)="closeSortOverlay()" role="dialog" aria-label="Sort sessions menu">
+					<div class="sort-menu" (click)="$event.stopPropagation()">
+						<div class="sort-header">
+							<h3>Sort Sessions</h3>
+							<button class="close-sort-btn" (click)="closeSortOverlay()" type="button">✕</button>
+						</div>
+						<div class="sort-options">
+							<div class="sort-section">
+								<h4>By Time</h4>
+								<button class="sort-option" (click)="sortSessions('time-newest'); closeSortOverlay()" [class.active]="currentSort === 'time-newest'" type="button">
+									<span>Newest First</span>
+								</button>
+								<button class="sort-option" (click)="sortSessions('time-oldest'); closeSortOverlay()" [class.active]="currentSort === 'time-oldest'" type="button">
+									<span>Oldest First</span>
+								</button>
+							</div>
+							<div class="sort-section">
+								<h4>By Images</h4>
+								<button class="sort-option" (click)="sortSessions('images-most'); closeSortOverlay()" [class.active]="currentSort === 'images-most'" type="button">
+									<span>Most Images</span>
+								</button>
+								<button class="sort-option" (click)="sortSessions('images-least'); closeSortOverlay()" [class.active]="currentSort === 'images-least'" type="button">
+									<span>Least Images</span>
+								</button>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<!-- Session Filter Overlay -->
+				<div *ngIf="isSessionFilterOverlayOpen" class="session-filter-overlay" (click)="closeSessionFilterOverlay()" role="dialog" aria-label="Filter sessions">
+					<div class="session-filter-modal" (click)="$event.stopPropagation()">
+						<div class="session-filter-header">
+							<h3>Filter Sessions</h3>
+							<button class="close-filter-btn" (click)="closeSessionFilterOverlay()" type="button">✕</button>
+						</div>
+						<div class="session-filter-content">
+							<div class="filter-group">
+								<label for="filter-created-by">Created By</label>
+								<input 
+									id="filter-created-by"
+									type="text" 
+									class="filter-input" 
+									placeholder="Email or name"
+									[(ngModel)]="sessionFilters.createdBy"
+								/>
+							</div>
+							<div class="filter-group">
+								<label for="filter-date-from">Date From</label>
+								<input 
+									id="filter-date-from"
+									type="date" 
+									class="filter-input"
+									[(ngModel)]="sessionFilters.dateFrom"
+								/>
+							</div>
+							<div class="filter-group">
+								<label for="filter-date-to">Date To</label>
+								<input 
+									id="filter-date-to"
+									type="date" 
+									class="filter-input"
+									[(ngModel)]="sessionFilters.dateTo"
+								/>
+							</div>
+						</div>
+						<div class="session-filter-actions">
+							<button class="filter-btn-reset" type="button" (click)="resetSessionFilters()">Reset</button>
+							<button class="filter-btn-apply" type="button" (click)="closeSessionFilterOverlay()">Apply</button>
+						</div>
+					</div>
+				</div>
+
+				<!-- Sessions Grid -->
+				<div class="sessions-grid">
+					<article 
+						class="session-card" 
+						*ngFor="let session of getFilteredAndSearchedSessions(filteredSessions(sessions))"
 						[class.is-selected]="selectedSession?.id === session.id"
 						(click)="setSelectedSession(session)"
 						role="button"
 						tabindex="0"
 					>
 						<div class="session-card__avatar" [style.backgroundImage]="getSessionAvatarImage(session)"></div>
-						<h3>{{ getSessionName(session) }}</h3>
-						<p>{{ getSessionCreatedAt(session) }}</p>
-						<p class="session-card__created">Created by: {{ getSessionCreatedBy(session) }}</p>
+						<div class="session-card__content">
+							<h3 class="session-card__name">{{ getSessionName(session) }}</h3>
+							<p class="session-card__date">{{ getSessionCreatedAt(session) }}</p>
+							<p class="session-card__creator">{{ getSessionCreatedBy(session) }}</p>
+						</div>
+						<button class="session-card__continue-btn" type="button" (click)="setSelectedSession(session); $event.stopPropagation()">
+							Continue →
+						</button>
 					</article>
-				</section>
 
-				<section class="selected-session" *ngIf="activePanel === 'sessions' && selectedSession">
+					<!-- Empty State -->
+					<div *ngIf="getFilteredAndSearchedSessions(filteredSessions(sessions)).length === 0" class="sessions-empty">
+						<p>No sessions found</p>
+					</div>
+				</div>
+
+				<!-- Selected Session Details -->
+				<section class="selected-session" *ngIf="selectedSession">
 					<div class="selected-session__header">
 						<div>
 							<h3>{{ getSessionName(selectedSession) }}</h3>
@@ -349,7 +585,268 @@
 						</ng-container>
 					</ng-container>
 				</section>
+			</section>
 			</ng-container>
+
+		<!-- Gallery Panel for All Session Images -->
+		<ng-container *ngIf="userGalleryImages$ | async as galleryImages">
+			<section class="gallery-panel" *ngIf="activePanel === 'allSessionImages'">
+				<div class="gallery-header">
+					<h2 class="gallery-title">User Image Gallery</h2>
+					<p class="gallery-subtitle">All session images with user prefix</p>
+					
+					<div class="gallery-controls">
+						<div class="gallery-search-wrapper">
+							<svg class="gallery-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M11 19C15.4183 19 19 15.4183 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+								<path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+							</svg>
+							<input 
+								type="text" 
+								class="gallery-search-input" 
+								placeholder="Search by filename, session, or user..."
+								[(ngModel)]="gallerySearchTerm"
+								(input)="onGallerySearchChange($event.target.value)"
+							/>
+						</div>
+						<button 
+							class="gallery-filter-btn" 
+							type="button" 
+							(click)="openGalleryFilterOverlay()"
+							title="Filter gallery"
+							aria-label="Filter gallery"
+						>
+							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M3 6h18M7 12h10M9 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+							</svg>
+							Filter
+						</button>
+						<button 
+							class="gallery-sort-btn" 
+							(click)="openGallerySortOverlay()" 
+							type="button" 
+							title="Sort gallery"
+							aria-label="Sort gallery"
+						>
+							<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M5 3v14M15 3v14M5 9h10M5 14h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+							</svg>
+							Sort: Most Recent
+						</button>
+					</div>
+				</div>
+
+				<!-- Sort Overlay for Gallery -->
+				<div *ngIf="isGallerySortOverlayOpen" class="gallery-sort-overlay" (click)="closeGallerySortOverlay()" role="dialog" aria-label="Sort gallery menu">
+					<div class="gallery-sort-menu" (click)="$event.stopPropagation()">
+						<div class="gallery-sort-header">
+							<h3>Sort Images</h3>
+							<button class="close-gallery-sort-btn" (click)="closeGallerySortOverlay()" type="button">✕</button>
+						</div>
+						<div class="gallery-sort-options">
+							<div class="gallery-sort-section">
+								<h4>By Filename</h4>
+								<button class="gallery-sort-option" (click)="sortGalleryImages('filename-az'); closeGallerySortOverlay()" [class.active]="gallerySortType === 'filename-az'" type="button">
+									<span>A to Z</span>
+								</button>
+								<button class="gallery-sort-option" (click)="sortGalleryImages('filename-za'); closeGallerySortOverlay()" [class.active]="gallerySortType === 'filename-za'" type="button">
+									<span>Z to A</span>
+								</button>
+							</div>
+							<div class="gallery-sort-section">
+								<h4>By Date</h4>
+								<button class="gallery-sort-option" (click)="sortGalleryImages('date-newest'); closeGallerySortOverlay()" [class.active]="gallerySortType === 'date-newest'" type="button">
+									<span>Newest First</span>
+								</button>
+								<button class="gallery-sort-option" (click)="sortGalleryImages('date-oldest'); closeGallerySortOverlay()" [class.active]="gallerySortType === 'date-oldest'" type="button">
+									<span>Oldest First</span>
+								</button>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<!-- Filter Overlay for Gallery -->
+				<div *ngIf="isGalleryFilterOverlayOpen" class="gallery-filter-overlay" (click)="closeGalleryFilterOverlay()" role="dialog" aria-label="Filter gallery">
+					<div class="gallery-filter-modal" (click)="$event.stopPropagation()">
+						<div class="gallery-filter-header">
+							<h3>Filter Images</h3>
+							<button class="close-gallery-filter-btn" (click)="closeGalleryFilterOverlay()" type="button">✕</button>
+						</div>
+						<div class="gallery-filter-content">
+							<div class="gallery-filter-group">
+								<label for="gallery-filter-filename">Filename</label>
+								<input 
+									id="gallery-filter-filename"
+									type="text" 
+									class="gallery-filter-input" 
+									placeholder="Search by filename"
+									[(ngModel)]="galleryFilters.filename"
+								/>
+							</div>
+							<div class="gallery-filter-group">
+								<label for="gallery-filter-sessionid">Session ID</label>
+								<input 
+									id="gallery-filter-sessionid"
+									type="text" 
+									class="gallery-filter-input" 
+									placeholder="Search by session ID"
+									[(ngModel)]="galleryFilters.sessionId"
+								/>
+							</div>
+							<div class="gallery-filter-group">
+								<label for="gallery-filter-userid">User ID</label>
+								<input 
+									id="gallery-filter-userid"
+									type="text" 
+									class="gallery-filter-input" 
+									placeholder="Search by user ID"
+									[(ngModel)]="galleryFilters.userId"
+								/>
+							</div>
+							<div class="gallery-filter-group">
+								<label for="gallery-filter-datefrom">Date From</label>
+								<input 
+									id="gallery-filter-datefrom"
+									type="date" 
+									class="gallery-filter-input"
+									[(ngModel)]="galleryFilters.dateFrom"
+								/>
+							</div>
+							<div class="gallery-filter-group">
+								<label for="gallery-filter-dateto">Date To</label>
+								<input 
+									id="gallery-filter-dateto"
+									type="date" 
+									class="gallery-filter-input"
+									[(ngModel)]="galleryFilters.dateTo"
+								/>
+							</div>
+						</div>
+						<div class="gallery-filter-actions">
+							<button class="gallery-filter-btn-reset" type="button" (click)="resetGalleryFilters()">Reset</button>
+							<button class="gallery-filter-btn-apply" type="button" (click)="closeGalleryFilterOverlay()">Apply</button>
+						</div>
+					</div>
+				</div>
+
+				<div class="gallery-grid" *ngIf="getFilteredAndSortedGalleryImages(galleryImages).length > 0; else noGalleryImages">
+					<article class="gallery-card" *ngFor="let image of getFilteredAndSortedGalleryImages(galleryImages)">
+						<div class="gallery-card__image" [style.backgroundImage]="'url(' + image.original + ')'"></div>
+						<div class="gallery-card__overlay" (click)="openGalleryImageModal(image, galleryImages, $event)">
+							<div class="gallery-card__info">
+								<h3>{{ image.filename }}</h3>
+								<p class="gallery-card__session">{{ image.sessionId }}</p>
+								<p class="gallery-card__user">{{ image.userId }}</p>
+								<p class="gallery-card__timestamp">{{ formatCreatedAt(image.timestamp) }}</p>
+								<div class="gallery-card__prediction" *ngIf="image.hasPrediction">
+									<span class="prediction-badge">
+										{{ image.prediction?.type }}
+									</span>
+								</div>
+							</div>
+						</div>
+					</article>
+				</div>
+
+				<ng-template #noGalleryImages>
+					<div class="gallery-empty">
+						<p>No images found in gallery.</p>
+					</div>
+				</ng-template>
+			</section>
+		</ng-container>
+
+		<!-- Gallery Image Viewer Modal -->
+		<div class="gallery-image-overlay" *ngIf="showGalleryImageModal" (click)="closeGalleryImageModal()" aria-modal="true" role="dialog" aria-label="View Gallery Image">
+			<div class="gallery-image-modal" (click)="$event.stopPropagation()">
+				<!-- Close Button -->
+				<button class="gallery-image-close" type="button" (click)="closeGalleryImageModal()" aria-label="Close modal">✕</button>
+
+				<!-- Modal Layout: Image on left, metadata on right -->
+				<div class="gallery-image-layout">
+					<!-- Image Viewer -->
+					<div class="gallery-image-viewer">
+						<div class="gallery-image-frame" [style.backgroundImage]="'url(' + getGalleryImageUrl() + ')'"></div>
+					</div>
+
+					<!-- Metadata Panel -->
+					<div class="gallery-image-metadata">
+						<div class="metadata-section">
+							<label class="metadata-label">Display Mode</label>
+							<button 
+								class="display-mode-toggle" 
+								type="button" 
+								(click)="toggleGalleryImageDisplayMode()"
+								[title]="'Switch to ' + (galleryImageDisplayMode === 'original' ? 'withboxes' : 'original')"
+							>
+								{{ galleryImageDisplayMode === 'original' ? 'Original' : 'With Boxes' }}
+							</button>
+							<!-- Debug: Show current state -->
+							<p style="font-size: 10px; color: #999; word-break: break-all; margin-top: 8px;">
+								DEBUG MODE: {{ galleryImageDisplayMode }}<br>
+								FILE: {{ selectedGalleryImage?.filename?.substring(0, 50) }}<br>
+								URL: {{ getGalleryImageUrl()?.substring(0, 50) }}...
+							</p>
+						</div>
+
+						<div class="metadata-section">
+							<label class="metadata-label">Filename</label>
+							<div class="metadata-filename">
+								<input type="text" class="metadata-input" [value]="selectedGalleryImage?.filename || ''" readonly />
+								<button class="copy-button" type="button" title="Copy filename">📋</button>
+							</div>
+						</div>
+
+						<div class="metadata-section">
+							<label class="metadata-label">Session ID</label>
+							<p class="metadata-value">{{ selectedGalleryImage?.sessionId || 'N/A' }}</p>
+						</div>
+
+						<div class="metadata-section">
+							<label class="metadata-label">User ID</label>
+							<p class="metadata-value">{{ selectedGalleryImage?.userId || 'N/A' }}</p>
+						</div>
+
+						<div class="metadata-section">
+							<label class="metadata-label">Timestamp</label>
+							<p class="metadata-value">{{ formatCreatedAt(selectedGalleryImage?.timestamp) }}</p>
+						</div>
+
+						<div class="metadata-section" *ngIf="selectedGalleryImage?.hasPrediction">
+							<label class="metadata-label">Prediction</label>
+							<div class="metadata-value">
+								<span class="prediction-badge-large">
+									{{ selectedGalleryImage?.prediction?.type }}
+								</span>
+							</div>
+						</div>
+
+						<!-- Favorite Toggle -->
+						<div class="metadata-actions">
+							<button 
+								class="favorite-toggle" 
+								[class.is-favorited]="galleryImageIsFavorite"
+								type="button" 
+								(click)="toggleGalleryImageFavorite()"
+								[title]="galleryImageIsFavorite ? 'Remove from favorites' : 'Add to favorites'"
+								aria-label="Toggle favorite"
+							>
+								<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+									<path d="M12 2L15.09 9.26H22.77L17.13 13.97L19.22 21.24L12 16.53L4.78 21.24L6.87 13.97L1.23 9.26H8.91L12 2Z" 
+										[attr.fill]="galleryImageIsFavorite ? 'currentColor' : 'none'" 
+										stroke="currentColor" 
+										stroke-width="0.5" 
+										stroke-linejoin="miter"/>
+								</svg>
+								<span>{{ galleryImageIsFavorite ? 'Favorited' : 'Favorite' }}</span>
+							</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
 		</main>
 	</div>
 </section>
