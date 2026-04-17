@@ -1,11 +1,18 @@
-import { Component, OnDestroy, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnDestroy, ViewChild, ElementRef, ChangeDetectorRef } from '@angular/core';
 import { Firestore, collection, collectionData, doc, getDoc, setDoc, serverTimestamp, query, where, getDocs, deleteDoc } from '@angular/fire/firestore';
 import { Observable, tap, BehaviorSubject, combineLatest, map, Subscription, of, switchMap } from 'rxjs';
 import { ChatService, Chat, Message, TypingState } from '../../services/chat.service';
 import { Auth3Service } from '../../services/auth3';
-import { ImageStorage } from '../../services/image-storage';
+import { ImageStorage, StoredImage } from '../../services/image-storage';
 import { Timestamp } from 'firebase/firestore';
 import { RegistrationMapCoordinates } from '../../components/registration-leaflet-map/registration-leaflet-map';
+
+// NOTE: Capacitor imports commented out - this is a web project, not mobile
+// import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+// import { Capacitor } from '@capacitor/core';
+
+// NOTE: CrackDetectionService may not be available in this environment
+// import { CrackDetectionService } from '../../services/crack-detection.service';
 
 type UserProfile = {
   id?: string;
@@ -54,6 +61,13 @@ type SessionImageAsset = {
   originalUrl?: string;
 };
 
+type BoundingBox = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+};
+
 type UserOfficeLocationMarkerPayload = {
   userID: string;
   locationName: string;
@@ -79,7 +93,7 @@ type UserOfficeLocationMarker = UserOfficeLocationMarkerPayload & {
   styleUrl: './user-dashboard-page.scss',
 })
 export class UserDashboardPage {
-  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage' = 'network';
+  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage' | 'allSessionImages' | 'startSession' = 'network';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   userProfiles$: Observable<UserProfile[]>;
@@ -164,6 +178,28 @@ export class UserDashboardPage {
   isSessionImageCollectionLoading = false;
   sessionImageCollectionError: string | null = null;
 
+  // Gallery image viewer modal state
+  userGalleryImages$: Observable<StoredImage[]> = of([]);
+  showGalleryImageModal = false;
+  selectedGalleryImage: StoredImage | null = null;
+  selectedGalleryImagePair: { original: StoredImage | null; withboxes: StoredImage | null } = { original: null, withboxes: null };
+  galleryAllImages: StoredImage[] = [];
+  galleryImageIsFavorite = false;
+
+  // Gallery search and filter state
+  gallerySearchTerm = '';
+  isGallerySortOverlayOpen = false;
+  isGalleryFilterOverlayOpen = false;
+  gallerySortType: 'filename-az' | 'filename-za' | 'date-newest' | 'date-oldest' = 'date-newest';
+  galleryImageDisplayMode: 'original' | 'withboxes' = 'original';
+  galleryFilters = {
+    filename: '',
+    sessionId: '',
+    userId: '',
+    dateFrom: '',
+    dateTo: ''
+  };
+
   // Add office modal state
   showAddOfficeModal = false;
   newOfficeForm = {
@@ -201,6 +237,74 @@ export class UserDashboardPage {
   sessionCopyProgress = 0;
   sessionCopyStatusText = 'Initializing...';
   sessionCopyError: string | null = null;
+
+  // Start Session Panel - Process Window State
+  isProcessWindowOpen = false;
+  isProcessing = false;
+  photosTaken = 0;
+  private _photosProcessed = 0;
+  processedGlowActive = false;
+  private _processedGlowTimer?: any;
+  glowDurationMs = 2500;
+  totalBoundingBoxesCreated = 0;
+  
+  // Start Session Panel - Image Upload State
+  sessionImagePaths: Array<any> = [];
+  capturedImages: string[] = [];
+  showWithBoxes = false;
+  selectedThumbSrc: string | null = null;
+  selectedImageTitle = '';
+
+  
+  @ViewChild('video') videoRef!: ElementRef<HTMLVideoElement>;
+  @ViewChild('canvas') canvasRef!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('fileInput') fileInputRef!: ElementRef<HTMLInputElement>;
+  @ViewChild('thumbScroll') thumbScrollRef!: ElementRef<HTMLElement>;
+
+  imagePreview: string | null = null;
+  // authoritative list of stored images pulled from ImageStorageService
+  storedImages: StoredImage[] = [];
+  usingFrontCamera = false;
+  mediaStream: MediaStream | null = null;
+  extraText: string | null = null;
+
+  // transient flag to show a short glow when a photo finishes processing
+
+  get photosProcessed() {
+    return this._photosProcessed;
+  }
+  set photosProcessed(v: number) {
+    const prev = this._photosProcessed;
+    this._photosProcessed = v;
+    if (v > prev) {
+      this.triggerProcessedGlow();
+    }
+  }
+  savedImage: StoredImage | null = null;
+  lastPrediction: { type: string; shape: string; severity: string } | null = null;
+
+  // --- Gallery / testing helpers (from feedback-page) ---
+  interfaceDisplayImageDummy = true; // harmless flag so source compiles when referencing DisplayImage
+
+  // Small type inside the class to avoid import churn
+  // DisplayImage: { original, withBoxes, fileName?, detectionMessage?, detectionResult?, rawPrediction?, statusMessage? }
+  imagePaths: Array<any> = []; // populated from stored images or test assets
+  selectedImage: string = '';
+  includeTestAssets = true; // set to false after testing to remove placeholder assets
+  // debug panel and selected prediction
+  showDebugPanel = false;
+  selectedPrediction: { type?: string; shape?: string; severity?: string } | null = null;
+  selectedStatusMessage: string = '';
+
+
+  private _thumbScrollTimeout: any = null;
+  // sessions list for session selection UI
+  selectedSessionId: string | null = null;
+  sessionIsPristine: boolean = false; // Tracks if current session has had images added during this visit
+  imagesUploadedThisSession: number = 0; // Track number of images uploaded during this page visit
+  // Process Window state
+  private backButtonSub: any; // hardware back handler
+
 
   get isOfficeFormComplete(): boolean {
     return [
@@ -633,7 +737,10 @@ export class UserDashboardPage {
 
   @ViewChild('messagesContainer') private messagesContainer?: ElementRef<HTMLElement>;
 
-  constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service, private imageStorage: ImageStorage) {
+  // NOTE: crackDetectionService is optional and may not be injected
+  private crackDetectionService?: any;
+
+  constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service, private imageStorage: ImageStorage, private cdr: ChangeDetectorRef) {
     const usersRef = collection(this.firestore, 'users');
     this.userProfiles$ = (collectionData(usersRef, { idField: 'id' }) as Observable<UserProfile[]>).pipe(
       tap({
@@ -1164,6 +1271,67 @@ export class UserDashboardPage {
     this.isOtherUserTyping = false;
   }
 
+  // ==================== Start Session Panel Methods ====================
+
+  /**
+   * Open the Process Window modal showing Photos Taken, Photos Processed, and Cracks Detected
+   */
+  openProcessWindow() {
+    this.isProcessWindowOpen = true;
+  }
+
+  /**
+   * Close the Process Window modal
+   */
+  closeProcessWindow() {
+    this.isProcessWindowOpen = false;
+  }
+
+  /**
+   * Trigger a brief glow effect when an image is processed
+   */
+  private triggerProcessedGlow(durationMs?: number) {
+    const ms = typeof durationMs === 'number' ? durationMs : this.glowDurationMs;
+    this.processedGlowActive = true;
+    if (this._processedGlowTimer) {
+      clearTimeout(this._processedGlowTimer);
+    }
+    this._processedGlowTimer = setTimeout(() => {
+      this.processedGlowActive = false;
+      this._processedGlowTimer = undefined;
+    }, ms);
+  }
+
+  /**
+   * Get CSS classes for thumbnail scroll container based on number of images
+   */
+  getThumbClasses(imageCount: number): string {
+    if (imageCount === 1) return 'single-thumb';
+    if (imageCount === 2) return 'double-thumb';
+    return '';
+  }
+
+  /**
+   * Get shortened image title (truncate long filenames)
+   */
+  getShortImageTitle(title: string): string {
+    if (!title) return '';
+    if (title.length > 30) {
+      return title.substring(0, 27) + '...';
+    }
+    return title;
+  }
+
+  /**
+   * Handle thumbnail click to select an image
+   */
+  onStoredThumbClick(img: any) {
+    if (!img) return;
+    const src = (this.showWithBoxes && img.withBoxes) ? img.withBoxes : img.original;
+    this.selectedThumbSrc = src;
+    this.selectedImageTitle = img.fileName || '';
+  }
+
   ngOnDestroy(): void {
     try { this.chatsSub?.unsubscribe(); } catch {}
     try { this.messagesSub?.unsubscribe(); } catch {}
@@ -1230,7 +1398,7 @@ export class UserDashboardPage {
     return image.fileName || image.filename || image.name || image.originalName || 'Img file name';
   }
 
-  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage') {
+  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage' | 'allSessionImages' | 'startSession') {
     this.activePanel = panel;
     if (panel !== 'chat') {
       this.activeChat = null; // Clear active chat when switching panels
@@ -1248,6 +1416,11 @@ export class UserDashboardPage {
     // Load session images when switching to sessionImage panel
     if (panel === 'sessionImage') {
       this.loadAllSessionImagesWithS3();
+    }
+
+    // Load gallery images when switching to allSessionImages panel
+    if (panel === 'allSessionImages') {
+      this.loadUserGalleryImages();
     }
   }
 
@@ -1329,6 +1502,546 @@ export class UserDashboardPage {
     }
 
     return this.activePanel === 'pending' ? 'Pending Accounts' : 'Engineer Accounts';
+  }
+
+
+  // ==================== Engineer Account Management Methods ====================
+  
+
+  // Start Session Methods
+
+  /** Mobile image picker — attempts Capacitor Photos API on native, falls back to file input on web */
+  async pickImagesMobile() {
+    try {
+      // NOTE: On web, this uses the file input instead of Capacitor Camera API
+      // Try Capacitor first if available
+      const Camera = (window as any).Capacitor?.Plugins?.Camera;
+      const CameraResultType = (window as any).Capacitor?.Plugins?.CameraResultType;
+      const CameraSource = (window as any).Capacitor?.Plugins?.CameraSource;
+      
+      if (Camera && CameraResultType && CameraSource) {
+        try {
+          const photo = await Camera.getPhoto({ quality: 80, allowEditing: false, resultType: CameraResultType.Base64, source: CameraSource.Photos });
+          if (photo && photo.base64String) {
+            const dataUrl = `data:image/jpeg;base64,${photo.base64String}`;
+            const galleryFilename = `Gallery-${Date.now()}.jpg`;
+            console.log(`📸 Picked image from gallery: ${galleryFilename}`);
+            try {
+              await Promise.race([this.processDataUrl(dataUrl, `mobile-${Date.now()}.jpg`), new Promise((_, rej) => setTimeout(() => rej(new Error('processing-timeout')), 10_000))]);
+            } catch (e) {
+              console.warn('[UserDashboardPage] pickImagesMobile: processing failed or timed out', e);
+            }
+          }
+          return;
+        } catch (e) {
+          console.warn('[UserDashboardPage] Capacitor Camera failed, falling back to web file input', e);
+        }
+      }
+
+      // Fallback to web file input
+      const fileInput = this.fileInputRef?.nativeElement;
+      if (fileInput) {
+        fileInput.accept = 'image/*';
+        fileInput.click();
+      } else {
+        console.warn('[UserDashboardPage] No file input available');
+      }
+    } catch (e) {
+      console.warn('[UserDashboardPage] pickImagesMobile failed', e);
+    }
+  }
+
+  
+  /** Helper to process a data URL (image) — runs inference and stores the image */
+  async processDataUrl(dataUrl: string, filename: string) {
+    // Log the current image being processed
+    console.log(`🖼️ [UploadImagePage] Current image name is: ${filename}`);
+    // Update UI
+    this.imagePreview = dataUrl;
+    //prepend to captured images for thumbnail scroller
+    this.capturedImages.unshift(dataUrl);
+    // detect center thumbnail after UI update
+    setTimeout(() => this.detectCenterThumbnail(), 60);
+    //set processing as true to show indicator
+    this.isProcessing = true;
+    // yield to the event loop so the spinner can render/animate before heavy work
+    await this.sleep(50);
+    try { this.cdr.detectChanges(); } catch (e) { /* ignore */ }
+
+    //set for tracking inference success/failure
+    let inferenceCalled = false;
+    let inferenceSucceeded = false;
+    
+    // Retrieve the stored userID from storage
+    let userId: string | undefined = undefined;
+    try {
+      const storage = await (this.imageStorage as any)._storage;
+      if (storage) {
+        userId = await storage.get('userID');
+      }
+    } catch (e) {
+      console.warn('[UploadImagePage] processDataUrl: Failed to retrieve userID from storage', e);
+    }
+    
+    //actual process and run interfrence
+    const doWork = async () => {
+      let prediction: any = null;
+      try {
+        inferenceCalled = true;
+        //converts the img dataURL into exact Float32 tensor the model expects
+        const tensor = await this.preprocessImage(dataUrl);
+        // run the service to call the model to get back end data
+        try {
+          if (this.crackDetectionService && typeof this.crackDetectionService.runInference === 'function') {
+            prediction = await this.crackDetectionService.runInference(tensor);
+            inferenceSucceeded = !!prediction;
+          } else {
+            console.warn('[UserDashboardPage] CrackDetectionService not available');
+            inferenceCalled = false; // Mark as not called if service is unavailable
+          }
+        } catch (infErr) {
+          console.warn('[UserDashboardPage] Inference error in processDataUrl', infErr);
+        }
+      } catch (err) {
+        console.warn('[UserDashboardPage] Preprocess failed in processDataUrl', err);
+      }
+      // Prepare storage entry or build StoredImage entry
+      const maxBytes = 900_000;
+      const safeOriginal = await this.shrinkDataUrlToBytes(dataUrl, maxBytes, 4000);
+      const timestamp = new Date().toISOString();
+      const generatedFilename = this.buildSessionFilename(!!prediction, timestamp, filename);
+      const entry: StoredImage = {
+        original: safeOriginal,
+        timestamp,
+        filename: generatedFilename,
+        fileImageName: filename || undefined,
+        prediction: prediction || undefined,
+        hasPrediction: !!prediction,
+        statusMessage: prediction ? 'Prediction succeeded' : (inferenceCalled ? 'Prediction failed' : 'No prediction'),
+        userId: userId,
+        sessionId: this.selectedSessionId || undefined
+      };
+
+      // If the model returned bounding boxes, create a "withBoxes" image and attach boxes
+      try {
+        // helper to compute a single box covering all predicted boxes
+        const computeAggregatedBox = (boxes: any[]) => {
+          if (!Array.isArray(boxes) || boxes.length === 0) return null;
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          boxes.forEach((b: any) => {
+            const bx = Number(b.x) || 0;
+            const by = Number(b.y) || 0;
+            const bw = Number(b.w) || 0;
+            const bh = Number(b.h) || 0;
+            minX = Math.min(minX, bx);
+            minY = Math.min(minY, by);
+            maxX = Math.max(maxX, bx + bw);
+            maxY = Math.max(maxY, by + bh);
+          });
+          return { x: minX, y: minY, w: Math.max(0, maxX - minX), h: Math.max(0, maxY - minY) };
+        };
+
+        if (prediction && Array.isArray(prediction.boxes) && prediction.boxes.length > 0) {
+          const rawBoxes = prediction.boxes;
+          // compute aggregated (max-extents) box and fallback to original boxes if aggregation fails
+          const agg = computeAggregatedBox(rawBoxes);
+          const boxesToDraw = agg ? [agg] : rawBoxes.map((b: any) => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
+
+          const maskW = prediction.maskWidth || prediction.maskW || 128;
+          const maskH = prediction.maskHeight || prediction.maskH || 128;
+         // try to create withBoxes image with drawn boxes based on the bouding box data
+          try {
+            const withBoxesDataUrl = await this.drawBoxesOnImage(dataUrl, boxesToDraw, maskW, maskH);
+            const safeWithBoxes = await this.shrinkDataUrlToBytes(withBoxesDataUrl, maxBytes, 4000);
+            (entry as any).withBoxes = safeWithBoxes;
+            (entry as any).boxes = boxesToDraw;
+            (entry as any).detectionMessage = `Rendered ${boxesToDraw.length} aggregated/simplified box(es) from ${rawBoxes.length} prediction box(es)`;
+            this.totalBoundingBoxesCreated += boxesToDraw.length;
+          } catch (renderErr) {
+            console.warn('[UploadImagePage] drawBoxesOnImage failed', renderErr);
+            (entry as any).withBoxes = safeOriginal;
+            (entry as any).boxes = [];
+            (entry as any).detectionMessage = 'Box rendering failed';
+          }
+        } else {
+          (entry as any).withBoxes = safeOriginal;
+          (entry as any).boxes = [];
+          (entry as any).detectionMessage = 'No boxes detected';
+        }
+      } catch (e) {
+        console.warn('[UploadImagePage] Failed to render boxes', e);
+        (entry as any).withBoxes = safeOriginal;
+        (entry as any).boxes = [];
+        (entry as any).detectionMessage = 'Box rendering failed';
+      }
+      //store image entry via image storage service
+      await this.imageStorage.addImage(entry, this.selectedSessionId || undefined);
+      // Debug: log the full entry after processing and storage
+      console.log('[UploadImagePage] processDataUrl saved entry:', entry);
+      // also add to active session if one exists
+      try {
+        if (this.selectedSessionId && typeof (this.imageStorage.addImageToSession) === 'function') {
+          this.imageStorage.addImageToSession(this.selectedSessionId, entry.filename);
+          this.sessionIsPristine = false; // Mark session as no longer pristine
+        }
+        await this.refreshDisplayedImages();
+      } catch (e) {
+        console.warn('[UploadImagePage] Failed to add upload to session or refresh display', e);
+      }
+      this.imagePaths.unshift({ original: entry.original, withBoxes: (entry as any).withBoxes || entry.original, fileName: entry.filename, rawPrediction: entry.prediction });
+      // Persist entry and current session to user-scoped Firestore if userId is available
+      if (userId) {
+        try {
+          await this.imageStorage.saveImageToUser(userId, entry);
+          if (this.selectedSessionId && typeof (this.imageStorage.getSession) === 'function') {
+            const session = this.imageStorage.getSession(this.selectedSessionId);
+            if (session) await this.imageStorage.saveSessionToUser(userId, session);
+          }
+        } catch (e) {
+          console.warn('[UploadImagePage] Failed to save user-scoped Firestore data', e);
+        }
+      }
+      // Increment upload counter for this session
+      this.imagesUploadedThisSession += 1;
+      // keep counters in sync with persistent storage
+      await this.updatePhotoCounts();
+      // Force UI update and center detection with longer delay to ensure DOM is ready
+      setTimeout(() => {
+        // Trigger change detection
+        this.detectCenterThumbnail();
+      }, 250);
+      return entry;
+    };
+
+    try {
+      // overall timeout: 10s
+      await Promise.race([doWork(), new Promise((_, rej) => setTimeout(() => rej(new Error('processing-timeout')), 10_000))]);
+    } catch (err: any) {
+      if (err && err.message === 'processing-timeout') {
+        console.warn('[UploadImagePage] processDataUrl overall timeout');
+        // Persist fallback entry indicating failure/no-prediction
+        try {
+          const timestamp = new Date().toISOString();
+          const fallbackFilename = this.buildSessionFilename(false, timestamp, filename);
+          const entry: StoredImage = {
+            original: dataUrl,
+            timestamp,
+            filename: fallbackFilename,
+            fileImageName: filename || undefined,
+            prediction: undefined,
+            hasPrediction: false,
+            statusMessage: inferenceCalled ? 'Prediction failed' : 'No prediction',
+            userId: userId,
+            sessionId: this.selectedSessionId || undefined
+          };
+          await this.imageStorage.addImage(entry, this.selectedSessionId || undefined);
+          try {
+            if (this.selectedSessionId && typeof (this.imageStorage.addImageToSession) === 'function') {
+              this.imageStorage.addImageToSession(this.selectedSessionId, entry.filename);
+              this.sessionIsPristine = false; // Mark session as no longer pristine
+            }
+            await this.refreshDisplayedImages();
+          } catch (e) {
+            console.warn('[UploadImagePage] Failed to add fallback upload to session', e);
+          }
+          this.imagePaths.unshift({ original: entry.original, withBoxes: entry.original, fileName: entry.filename, rawPrediction: entry.prediction });
+          // Increment upload counter for this session
+          this.imagesUploadedThisSession += 1;
+          await this.updatePhotoCounts();
+        } catch (e) {
+          console.warn('[UploadImagePage] Failed to persist fallback entry after timeout', e);
+        }
+      } else {
+        console.warn('processDataUrl failed', err);
+      }
+    } finally {
+      // Do NOT increment photosProcessed here - let updatePhotoCounts handle it from storage
+      this.isProcessing = false;
+      // Log cumulative bounding box stats after upload processing
+      this.logBoundingBoxStats();
+    }
+  }
+
+  // ==================== Helper Methods ====================
+
+  /**
+   * Small helper to yield to the event loop so UI can repaint (spinner animations)
+   */
+  private sleep(ms: number) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Produce Float32 tensor [1,3,128,128] normalized to [-1,1] from a dataUrl.
+   * Used by upload flows prior to inference.
+   */
+  async preprocessImage(dataUrl: string): Promise<Float32Array> {
+    const img = new Image();
+    img.src = dataUrl;
+    await new Promise(resolve => (img.onload = resolve));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(img, 0, 0, 128, 128);
+
+    const imageData = ctx.getImageData(0, 0, 128, 128);
+    const data = new Float32Array(1 * 3 * 128 * 128);
+
+    for (let i = 0; i < 128 * 128; i++) {
+      const r = imageData.data[i * 4 + 0] / 255.0;
+      const g = imageData.data[i * 4 + 1] / 255.0;
+      const b = imageData.data[i * 4 + 2] / 255.0;
+      // CHW order
+      data[i] = r;
+      data[128 * 128 + i] = g;
+      data[2 * 128 * 128 + i] = b;
+    }
+
+    return data;
+  }
+
+  /**
+   * Reduce data URL size to stay under Firestore document limits.
+   */
+  private async shrinkDataUrlToBytes(dataUrl: string, maxBytes: number, timeoutMs: number = 4000): Promise<string> {
+    try {
+      const estimateBytes = (url: string) => {
+        // Rough estimate: Base64 is ~33% larger, add overhead
+        const base64Length = url.length - (url.indexOf(',') + 1);
+        return Math.ceil(base64Length * 0.75);
+      };
+
+      if (!dataUrl || estimateBytes(dataUrl) <= maxBytes) return dataUrl;
+
+      const img = new Image();
+      const loadStart = Date.now();
+      img.src = dataUrl;
+      const loadResult = await Promise.race([
+        new Promise<'loaded' | 'error'>(resolve => {
+          img.onload = () => resolve('loaded');
+          img.onerror = () => resolve('error');
+        }),
+        new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), timeoutMs))
+      ]);
+
+      if (loadResult !== 'loaded') return dataUrl;
+
+      let scale = 1;
+      let quality = 0.92;
+      const minQuality = 0.5;
+      const scaleStep = 0.85;
+      const maxLoops = 8;
+
+      for (let i = 0; i < maxLoops; i += 1) {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) break;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const candidate = canvas.toDataURL('image/jpeg', quality);
+        if (estimateBytes(candidate) <= maxBytes) return candidate;
+        scale *= scaleStep;
+        quality = Math.max(minQuality, quality - 0.08);
+      }
+    } catch (e) {
+      console.warn('[UserDashboardPage] shrinkDataUrlToBytes failed', e);
+    }
+    return dataUrl;
+  }
+
+  /**
+   * Build a filename for a session image
+   */
+  private buildSessionFilename(hasCrack: boolean, timestamp?: string, fallbackName?: string): string {
+    const svc: any = this.imageStorage as any;
+    if (svc && typeof svc.generateSessionFilename === 'function') {
+      return svc.generateSessionFilename({
+        sessionId: this.selectedSessionId || undefined,
+        hasCrack,
+        timestamp
+      });
+    }
+    return fallbackName || this.generateFilename();
+  }
+
+  /**
+   * Generate a filename with current time
+   */
+  private generateFilename(count?: number): string {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const idx = typeof count === 'number' ? count : this.photosTaken;
+    return `P${idx}${hh}${mm}.jpg`;
+  }
+
+  /**
+   * Draw bounding boxes on the supplied Base64 image and return a new Base64 image.
+   */
+  async drawBoxesOnImage(Base64: string, boxes: BoundingBox[], maskW = 128, maskH = 128): Promise<string> {
+    const img = new Image();
+    img.src = Base64;
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+
+    return new Promise((resolve) => {
+      img.onload = () => {
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        ctx.drawImage(img, 0, 0);
+
+        // Draw bounding boxes
+        ctx.strokeStyle = '#00FF00';
+        ctx.lineWidth = 3;
+        boxes.forEach((box: BoundingBox) => {
+          const x = (box.x / maskW) * canvas.width;
+          const y = (box.y / maskH) * canvas.height;
+          const w = (box.w / maskW) * canvas.width;
+          const h = (box.h / maskH) * canvas.height;
+          ctx.strokeRect(x, y, w, h);
+        });
+
+        resolve(canvas.toDataURL('image/jpeg', 0.92));
+      };
+      if (img.complete && img.naturalWidth) img.onload!(null as any);
+    });
+  }
+
+  /**
+   * Log current bounding box statistics
+   */
+  private logBoundingBoxStats() {
+    console.log(`
+╔════════════════════════════════════════╗
+║   📊 BOUNDING BOX STATISTICS           ║
+╠════════════════════════════════════════╣
+║ Total Images Captured/Processed: ${String(this.photosTaken).padEnd(13)}║
+║ Total Bounding Boxes Created: ${String(this.totalBoundingBoxesCreated).padEnd(18)}║
+║ Avg Boxes Per Image: ${(this.photosTaken > 0 ? (this.totalBoundingBoxesCreated / this.photosTaken).toFixed(2) : '0').padEnd(23)}║
+╚════════════════════════════════════════╝
+    `);
+  }
+
+  /**
+   * Refresh displayed images after new images are added or deleted
+   */
+  private async refreshDisplayedImages(): Promise<void> {
+    try {
+      if (this.selectedSessionId) {
+        const images = await this.loadSessionImages(this.selectedSessionId);
+        this.imagePaths = images.map(img => ({
+          original: img.imageUrl || img.images?.[0] || '',
+          withBoxes: img.imageUrls?.[1] || img.images?.[1] || img.imageUrl || img.images?.[0] || '',
+          fileName: img.filename || img.name || '',
+          rawPrediction: undefined
+        }));
+      } else {
+        this.imagePaths = [];
+      }
+    } catch (e) {
+      console.warn('[UserDashboardPage] refreshDisplayedImages failed', e);
+      try { this.cdr.detectChanges(); } catch { }
+    }
+  }
+
+  /**
+   * Update photo counts from persistent storage
+   */
+  private async updatePhotoCounts(): Promise<void> {
+    try {
+      if (this.selectedSessionId) {
+        const count = (typeof (this.imageStorage as any).getSessionImageCount === 'function')
+          ? (this.imageStorage as any).getSessionImageCount(this.selectedSessionId)
+          : 0;
+        this.photosTaken = count;
+        this._photosProcessed = count;
+      }
+    } catch (e) {
+      console.warn('[UserDashboardPage] updatePhotoCounts failed', e);
+    }
+  }
+
+  /**
+   * Detect and scroll to center thumbnail
+   */
+  detectCenterThumbnail(): void {
+    const container = this.thumbScrollRef?.nativeElement as HTMLElement | undefined;
+    if (!container) return;
+    const images = container.querySelectorAll('img');
+    if (!images || images.length === 0) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const centerX = containerRect.left + containerRect.width / 2;
+
+    let closestImg: HTMLImageElement | null = null;
+    let closestDistance = Infinity;
+
+    images.forEach(i => {
+      const rect = i.getBoundingClientRect();
+      const distance = Math.abs(rect.left + rect.width / 2 - centerX);
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closestImg = i;
+      }
+    });
+
+    if (!closestImg) return;
+    const imgEl: any = closestImg;
+    const src = (imgEl && (imgEl.src || (imgEl.getAttribute && imgEl.getAttribute('src')))) || '';
+    this.selectedThumbSrc = src;
+
+    const matched = this.imagePaths.find((p: any) => p.original === src || p.withBoxes === src);
+    let title = '';
+    if (matched) {
+      title = matched.fileName || '';
+    } else {
+      const idx = Array.from(images).indexOf(closestImg);
+      title = idx >= 0 ? `Image ${idx + 1}` : src;
+    }
+
+    this.selectedImageTitle = title;
+    console.log('[UserDashboardPage] Center thumbnail selected:', { title, src });
+  }
+
+  /**
+   * Load session images as assets
+   */
+  private async loadSessionImages(sessionId: string): Promise<SessionImageAsset[]> {
+    try {
+      const currentUser = this.auth3.getCurrentUser();
+      if (!currentUser) return [];
+      
+      const imagesRef = collection(this.firestore, 'users', currentUser.uid, 'sessions', sessionId, 'images');
+      const snapshot = await getDocs(imagesRef);
+      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
+    } catch (e) {
+      console.warn('[UserDashboardPage] loadSessionImages failed', e);
+      return [];
+    }
+  }
+
+  /**
+   * Request camera permissions for native platforms
+   */
+  async requestCameraPermission() {
+    try {
+      const Capacitor = (window as any).Capacitor;
+      const Camera = (window as any).Capacitor?.Plugins?.Camera;
+      
+      if (Capacitor && Camera && (Capacitor.getPlatform() === 'android' || Capacitor.getPlatform() === 'ios')) {
+        const status = await Camera.requestPermissions();
+        return status;
+      }
+      // On web, no camera permission request needed
+      return { camera: 'granted' };
+    } catch (error) {
+      console.warn('[UserDashboardPage] Camera permission request error', error);
+      return { camera: 'granted' }; // Default to granted on web
+    }
   }
 
   // ==================== Session Management Methods ====================
@@ -1422,6 +2135,332 @@ export class UserDashboardPage {
     this.isSortOverlayOpen = false;
   }
 
+  // ==================== Gallery Management Methods ====================
+
+  /**
+   * Load all user gallery images from S3
+   * Images with 'user' prefix are fetched and displayed in a gallery
+   */
+  private async loadUserGalleryImages(): Promise<void> {
+    try {
+      console.log('[UserDashboardPage] Loading user gallery images...');
+      const userImages = await this.imageStorage.fetchAllUserImagesFromS3(
+        (current, total) => {
+          console.log(`[UserDashboardPage] Fetching user images: ${current}/${total}`);
+        }
+      );
+      
+      console.log('[UserDashboardPage] Loaded', userImages.length, 'user gallery images');
+      
+      console.log('[UserDashboardPage] S3 Images:');
+      userImages.forEach((image, index) => {
+        console.log(`[${index + 1}] Image Name: ${image.filename}`, {
+          filename: image.filename,
+          imageUrl: image.original,
+          sessionId: image.sessionId,
+          userId: image.userId,
+          timestamp: image.timestamp,
+          hasPrediction: image.hasPrediction
+        });
+      });
+      
+      this.userGalleryImages$ = of(userImages);
+    } catch (error) {
+      console.error('[UserDashboardPage] Error loading user gallery images:', error);
+      this.userGalleryImages$ = of([]);
+    }
+  }
+
+  /**
+   * Extract base filename by removing version suffix (_original, _withBoxes, and timestamp)
+   */
+  private getBaseFilename(filename: string): string {
+    const lowerFilename = filename.toLowerCase();
+    
+    let match = filename.match(/_original\d+\.jpg$/i);
+    if (match) {
+      return filename.substring(0, filename.length - match[0].length);
+    }
+    
+    match = filename.match(/_withboxes\d+\.jpg$/i);
+    if (match) {
+      return filename.substring(0, filename.length - match[0].length);
+    }
+    
+    return filename;
+  }
+
+  /**
+   * Find paired image (original or withboxes counterpart)
+   */
+  private findPairedImage(image: StoredImage, allImages: StoredImage[]): StoredImage | null {
+    const baseFilename = this.getBaseFilename(image.filename);
+    const lowerImageFilename = image.filename.toLowerCase();
+    const isOriginal = lowerImageFilename.includes('_original');
+    
+    console.log('[findPairedImage] Looking for pair:');
+    console.log('  Current:', image.filename);
+    console.log('  Base:', baseFilename);
+    console.log('  Is Original:', isOriginal);
+    console.log('  Searching in:', allImages.length, 'images');
+
+    const pair = allImages.find((img) => {
+      const imgBase = this.getBaseFilename(img.filename);
+      const lowerImgFilename = img.filename.toLowerCase();
+      const matches = imgBase === baseFilename;
+      const hasOppositeType = isOriginal ? lowerImgFilename.includes('_withboxes') : lowerImgFilename.includes('_original');
+      
+      if (matches && hasOppositeType) {
+        console.log('[findPairedImage] ✓ FOUND:', img.filename);
+        return true;
+      }
+      
+      return false;
+    });
+    
+    if (!pair) {
+      console.log('[findPairedImage] ✗ NOT FOUND - no matching image with opposite type');
+    }
+    
+    return pair || null;
+  }
+
+  /**
+   * Open the gallery image viewer modal
+   */
+  openGalleryImageModal(image: StoredImage, allImages: StoredImage[], event?: Event): void {
+    if (event) {
+      event.stopPropagation();
+    }
+    
+    const isOriginal = image.filename.toLowerCase().includes('_original');
+    const pairedImage = this.findPairedImage(image, allImages);
+    
+    this.galleryAllImages = allImages;
+    
+    this.selectedGalleryImage = image;
+    this.selectedGalleryImagePair = {
+      original: isOriginal ? image : pairedImage,
+      withboxes: isOriginal ? pairedImage : image
+    };
+    this.galleryImageDisplayMode = 'original';
+    this.galleryImageIsFavorite = false;
+    this.showGalleryImageModal = true;
+    
+    console.log('[UserDashboardPage] Gallery image modal opened:', {
+      baseFilename: this.getBaseFilename(image.filename),
+      original: this.selectedGalleryImagePair.original?.filename,
+      originalUrl: this.selectedGalleryImagePair.original?.original,
+      withboxes: this.selectedGalleryImagePair.withboxes?.filename,
+      withboxesUrl: this.selectedGalleryImagePair.withboxes?.original
+    });
+  }
+
+  /**
+   * Close the gallery image viewer modal
+   */
+  closeGalleryImageModal(): void {
+    this.showGalleryImageModal = false;
+    this.selectedGalleryImage = null;
+    this.selectedGalleryImagePair = { original: null, withboxes: null };
+    this.galleryAllImages = [];
+    this.galleryImageIsFavorite = false;
+  }
+
+  /**
+   * Toggle favorite status for the selected gallery image
+   */
+  toggleGalleryImageFavorite(): void {
+    if (this.selectedGalleryImage) {
+      this.galleryImageIsFavorite = !this.galleryImageIsFavorite;
+      console.log('[UserDashboardPage] Image favorite toggled:', {
+        filename: this.selectedGalleryImage.filename,
+        isFavorite: this.galleryImageIsFavorite
+      });
+    }
+  }
+
+  /**
+   * Get the current gallery image URL for display
+   */
+  getGalleryImageUrl(): string {
+    const url = this.selectedGalleryImage?.original || '';
+    console.log('[UserDashboardPage] getGalleryImageUrl() called - returning:', url?.substring(0, 80));
+    return url;
+  }
+
+  /**
+   * Toggle between original and withboxes display mode
+   */
+  toggleGalleryImageDisplayMode(): void {
+    const newMode = this.galleryImageDisplayMode === 'original' ? 'withboxes' : 'original';
+    this.galleryImageDisplayMode = newMode;
+    
+    console.log('\n=== TOGGLE START ===');
+    console.log('[UserDashboardPage] Toggling gallery image mode to:', newMode);
+    console.log('[UserDashboardPage] Current pair state:');
+    console.log('  - original:', this.selectedGalleryImagePair.original?.filename);
+    console.log('    URL:', this.selectedGalleryImagePair.original?.original?.substring(0, 80) || 'NULL');
+    console.log('  - withboxes:', this.selectedGalleryImagePair.withboxes?.filename);
+    console.log('    URL:', this.selectedGalleryImagePair.withboxes?.original?.substring(0, 80) || 'NULL');
+    console.log('[UserDashboardPage] Currently displaying:', this.selectedGalleryImage?.filename);
+    console.log('[UserDashboardPage] Currently displaying URL:', this.selectedGalleryImage?.original?.substring(0, 80) || 'NULL');
+    console.log('[UserDashboardPage] Gallery all images count:', this.galleryAllImages?.length || 0);
+
+    let nextImage: StoredImage | null = null;
+
+    if (newMode === 'withboxes') {
+      if (this.selectedGalleryImagePair.withboxes) {
+        nextImage = this.selectedGalleryImagePair.withboxes;
+        console.log('[UserDashboardPage] ✓ Using stored withboxes image');
+      } else if (this.selectedGalleryImage && this.galleryAllImages.length > 0) {
+        console.log('[UserDashboardPage] ⚠ No stored withboxes, searching for pair in', this.galleryAllImages.length, 'images');
+        nextImage = this.findPairedImage(this.selectedGalleryImage, this.galleryAllImages);
+        if (nextImage) {
+          this.selectedGalleryImagePair.withboxes = nextImage;
+          console.log('[UserDashboardPage] ✓ Found withboxes pair:', nextImage.filename);
+          console.log('[UserDashboardPage]   URL:', nextImage.original?.substring(0, 80));
+        } else {
+          console.warn('[UserDashboardPage] ✗ No withboxes pair found for:', this.selectedGalleryImage.filename);
+        }
+      }
+    } else {
+      if (this.selectedGalleryImagePair.original) {
+        nextImage = this.selectedGalleryImagePair.original;
+        console.log('[UserDashboardPage] ✓ Using stored original image');
+      } else if (this.selectedGalleryImage && this.galleryAllImages.length > 0) {
+        console.log('[UserDashboardPage] ⚠ No stored original, searching for pair in', this.galleryAllImages.length, 'images');
+        nextImage = this.findPairedImage(this.selectedGalleryImage, this.galleryAllImages);
+        if (nextImage) {
+          this.selectedGalleryImagePair.original = nextImage;
+          console.log('[UserDashboardPage] ✓ Found original pair:', nextImage.filename);
+          console.log('[UserDashboardPage]   URL:', nextImage.original?.substring(0, 80));
+        } else {
+          console.log('[UserDashboardPage] ⚠ No pair found, keeping current image');
+          nextImage = this.selectedGalleryImage;
+        }
+      }
+    }
+
+    if (nextImage && nextImage.original) {
+      const oldUrl = this.selectedGalleryImage?.original?.substring(0, 80);
+      const newUrl = nextImage.original.substring(0, 80);
+      
+      console.log('[UserDashboardPage] URL CHANGE:');
+      console.log('  FROM:', oldUrl);
+      console.log('  TO:  ', newUrl);
+      
+      this.selectedGalleryImage = nextImage;
+      this.cdr.markForCheck();
+      
+      console.log('[UserDashboardPage] ✓ Image updated, new getGalleryImageUrl():', this.getGalleryImageUrl().substring(0, 80));
+    } else {
+      console.error('[UserDashboardPage] ✗ FAILED - nextImage is null or has no URL:', nextImage);
+    }
+    console.log('=== TOGGLE END ===\n');
+  }
+
+  /**
+   * Update gallery search term
+   */
+  onGallerySearchChange(value: string): void {
+    this.gallerySearchTerm = value;
+  }
+
+  /**
+   * Open gallery sort overlay
+   */
+  openGallerySortOverlay(): void {
+    this.isGallerySortOverlayOpen = true;
+  }
+
+  /**
+   * Close gallery sort overlay
+   */
+  closeGallerySortOverlay(): void {
+    this.isGallerySortOverlayOpen = false;
+  }
+
+  /**
+   * Update gallery sort type
+   */
+  sortGalleryImages(sortType: 'filename-az' | 'filename-za' | 'date-newest' | 'date-oldest'): void {
+    this.gallerySortType = sortType;
+  }
+
+  /**
+   * Open gallery filter overlay
+   */
+  openGalleryFilterOverlay(): void {
+    this.isGalleryFilterOverlayOpen = true;
+  }
+
+  /**
+   * Close gallery filter overlay
+   */
+  closeGalleryFilterOverlay(): void {
+    this.isGalleryFilterOverlayOpen = false;
+  }
+
+  /**
+   * Reset gallery filters
+   */
+  resetGalleryFilters(): void {
+    this.galleryFilters = {
+      filename: '',
+      sessionId: '',
+      userId: '',
+      dateFrom: '',
+      dateTo: ''
+    };
+  }
+
+  /**
+   * Apply filtering and sorting to gallery images, deduplicating by base filename
+   */
+  getFilteredAndSortedGalleryImages(images: StoredImage[]): StoredImage[] {
+    let filtered = images.filter((image) => {
+      const matchesSearch = !this.gallerySearchTerm || 
+        image.filename.toLowerCase().includes(this.gallerySearchTerm.toLowerCase()) ||
+        (image.sessionId && image.sessionId.toLowerCase().includes(this.gallerySearchTerm.toLowerCase())) ||
+        (image.userId && image.userId.toLowerCase().includes(this.gallerySearchTerm.toLowerCase()));
+
+      const matchesFilters = 
+        (!this.galleryFilters.filename || image.filename.toLowerCase().includes(this.galleryFilters.filename.toLowerCase())) &&
+        (!this.galleryFilters.sessionId || (image.sessionId && image.sessionId.includes(this.galleryFilters.sessionId))) &&
+        (!this.galleryFilters.userId || (image.userId && image.userId.includes(this.galleryFilters.userId)));
+
+      return matchesSearch && matchesFilters;
+    });
+
+    const seenBasenames = new Set<string>();
+    const deduplicated = filtered.filter((image) => {
+      const baseFilename = this.getBaseFilename(image.filename);
+      if (seenBasenames.has(baseFilename)) {
+        return false;
+      }
+      seenBasenames.add(baseFilename);
+      return true;
+    });
+
+    deduplicated.sort((a, b) => {
+      switch (this.gallerySortType) {
+        case 'filename-az':
+          return a.filename.localeCompare(b.filename);
+        case 'filename-za':
+          return b.filename.localeCompare(a.filename);
+        case 'date-newest':
+          return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
+        case 'date-oldest':
+          return new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
+        default:
+          return 0;
+      }
+    });
+
+    return deduplicated;
+  }
+
   /**
    * Delete a session
    */
@@ -1445,38 +2484,6 @@ export class UserDashboardPage {
       console.log('[DashboardPage] Session deleted:', session.id);
     } catch (error) {
       console.error('[DashboardPage] Failed to delete session:', error);
-    }
-  }
-
-  /**
-   * Load session images as assets
-   */
-  async loadSessionImages(sessionId: string): Promise<SessionImageAsset[]> {
-    try {
-      const currentUser = this.auth3.getCurrentUser();
-      if (!currentUser) return [];
-
-      // Query images from root images collection where sessionId matches
-      const imagesRef = collection(this.firestore, 'images');
-      const q = query(
-        imagesRef,
-        where('sessionId', '==', sessionId)
-      );
-
-      const querySnapshot = await getDocs(q);
-      const images: SessionImageAsset[] = [];
-
-      querySnapshot.forEach((docSnap) => {
-        images.push({
-          id: docSnap.id,
-          ...docSnap.data(),
-        } as SessionImageAsset);
-      });
-
-      return images;
-    } catch (error) {
-      console.error('[DashboardPage] Failed to load session images:', error);
-      return [];
     }
   }
 

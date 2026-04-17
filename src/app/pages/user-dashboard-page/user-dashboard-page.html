@@ -21,6 +21,10 @@
 						<p>RegularUser</p>
 					</div>
 				</div>
+				<button class="side-link" type="button" [class.is-active]="activePanel === 'startSession'" (click)="setPanel('startSession')">
+				<span class="dot"></span>
+				Start Session
+			</button>
 
 				<div class="sidebar__divider"></div>
 
@@ -44,6 +48,10 @@
 				<button class="side-link" type="button" [class.is-active]="activePanel === 'sessionImage'" (click)="setPanel('sessionImage')">
 					<span class="dot"></span>
 					Session Images
+				</button>
+				<button class="side-link" type="button" [class.is-active]="activePanel === 'allSessionImages'" (click)="setPanel('allSessionImages')">
+					<span class="dot"></span>
+					Gallery
 				</button>
 			<!-- </div> -->
 
@@ -79,12 +87,13 @@
 					<span class="dot"></span>
 					Location/Office
 				</button>
+			
 
-				
-			</div>
-		</aside>
+			
+		</div>
+	</aside>
 
-		<main class="content" [class.content--network]="activePanel === 'network'">
+	<main class="content" [class.content--network]="activePanel === 'network'">
 			<!-- <div class="content__header" *ngIf="activePanel !== 'network'">
 				<div class="pill">{{ panelPillLabel }}</div>
 				<h2>{{ panelHeaderTitle }}</h2>
@@ -524,19 +533,117 @@
 				</div>
 			</section>
 
-			<!-- New Section for Map -->
-			<section class="map-panel" *ngIf="activePanel === 'map'">
-			</section>
+		<!-- Start Session Panel -->
+		<section class="start-session-panel" *ngIf="activePanel === 'startSession'" style="background-color: #ffffff;">
+			<!-- Process Window Modal -->
+			<div *ngIf="isProcessWindowOpen" class="process-window-backdrop" (click)="closeProcessWindow()">
+			  <div class="process-window-modal" (click)="$event.stopPropagation()">
+			    <div class="process-window-header">
+			      <h2>Process Window</h2>
+			    </div>
+			    <div class="process-window-content">
+			      <div class="process-section-title">Photos</div>
+			      <div class="process-info-row">
+			        <span class="process-label">Photos Taken</span>
+			        <span class="process-value">{{ photosTaken }}</span>
+			      </div>
+			      <div class="process-info-row">
+			        <span class="process-label">Photos Processed</span>
+			        <span class="process-value">{{ photosProcessed }}</span>
+			      </div>
+			      <div class="process-info-row">
+			        <span class="process-label">Cracks Detected in Image</span>
+			        <span class="process-value">{{ totalBoundingBoxesCreated }}</span>
+			      </div>
+			    </div>
+			  </div>
+			</div>
 
-			<!-- Office Location Panel -->
-			<section class="office-panel" *ngIf="activePanel === 'officeLocation'">
-				<div class="office-panel__header">
-					<h2 class="office-panel__title">Office</h2>
-					<button class="office-panel__add" type="button" (click)="openAddOfficeModal()">
-						<span class="office-panel__add-icon">+</span>
-						Add new location/office
-					</button>
-				</div>
+			<!-- Thumbnail section (outside control-bar, above) -->
+			<!-- Top spinner overlay (shows when isProcessing is true) -->
+			<div *ngIf="isProcessing" class="top-spinner-overlay">
+			  <div class="spinner-container-rect large-spinner">
+			    <svg class="rect-spinner" width="345" height="635">
+			      <rect x="10" y="10" width="325" height="615" rx="60" ry="60" class="rect-spinner-path" />
+			    </svg>
+			  </div>
+			</div>
+			<div *ngIf="sessionImagePaths.length === 0 && capturedImages.length === 0" class="thumbnail-placeholder"></div>
+			<div *ngIf="sessionImagePaths.length > 0" class="thumbnail-scroll2" [ngClass]="getThumbClasses(sessionImagePaths.length)">
+			  <img *ngFor="let img of sessionImagePaths" [src]="(showWithBoxes && img.withBoxes) ? img.withBoxes : img.original" class="thumbnail2" [style.border]="selectedThumbSrc===((showWithBoxes && img.withBoxes) ? img.withBoxes : img.original) ? '3px solid #f09819' : 'none'" (click)="onStoredThumbClick(img)" />
+			</div>
+			<div *ngIf="sessionImagePaths.length === 0 && capturedImages.length > 0" class="thumbnail-scroll2" [ngClass]="getThumbClasses(capturedImages.length)">
+			  <img *ngFor="let img of capturedImages" [src]="img" class="thumbnail2" [style.border]="selectedThumbSrc===img ? '3px solid #f09819' : 'none'" (click)="onStoredThumbClick({ original: img, withBoxes: img, fileName: '' })" />
+			</div>
+
+			<!-- Combined control bar (top on top, bottom below) -->
+			<div class="control-bar">
+			  <div class="top-bar">
+			    <!-- Center label showing current toggle state and selected image title -->
+			    <span class="top-title" [title]="selectedImageTitle">{{ getShortImageTitle(selectedImageTitle) || (showWithBoxes ? 'With Boxes' : 'Original') }}</span>
+
+			    <div class="toggle-wrapper">
+			      <label class="switch">
+			        <input type="checkbox" [(ngModel)]="showWithBoxes" (change)="detectCenterThumbnail()" />
+			        <span class="slider round"></span>
+			      </label>
+			    </div>
+			  </div>
+
+			  <div class="bottom-bar">
+			    <!-- Top section: keep existing controls here (spinner + action buttons) -->
+			    <div class="bottom-top-row">
+			      <!-- Images processed block (spinner on top, label below) -->
+			      <div class="func-action" (click)="openProcessWindow()">
+			          <div class="spinner-container-rect" [class.has-processed-images]="processedGlowActive">
+			          <svg *ngIf="isProcessing" class="rect-spinner" width="70" height="40">
+			            <rect x="2" y="2" width="66" height="36" rx="12" ry="12" class="rect-spinner-path" />
+			          </svg>
+			          <div class="center-value-rect">{{ photosProcessed }}/{{ photosTaken }}</div>
+			          <div class="red-circle" [ngClass]="{ 'green': photosProcessed === photosTaken, 'red': photosProcessed < photosTaken }"></div>
+			        </div>
+			      </div>
+
+			      <!-- Upload and Finish blocks (now siblings of the spinner block for even spacing) -->
+			       <div class="func-action" (click)="pickImagesMobile()" >
+			        <button class="function-btn icon-btn" aria-label="Upload Image" type="button">
+			          📤
+			        </button>
+			        <div class="action-label">Upload Image</div>
+			      </div>
+
+				  <!-- <div class="func-action" (click)="pickImagesMobile()">
+        <button class="function-btn icon-btn" aria-label="Upload Image">
+          <img src="assets/upload_img2.png" alt="Upload" class="action-icon" />
+        </button>
+        <div class="action-label">Upload Image</div>
+      </div> -->
+
+			      <div class="func-action">
+			        <button class="function-btn icon-btn" aria-label="Delete Image" type="button">
+			          🗑️
+			        </button>
+			        <div class="action-label">Delete Image</div>
+			      </div>
+			    </div>
+
+			  </div>
+			</div>
+		</section>
+
+		<!-- New Section for Map -->
+		<section class="map-panel" *ngIf="activePanel === 'map'">
+		</section>
+
+		<!-- Office Location Panel -->
+		<section class="office-panel" *ngIf="activePanel === 'officeLocation'">
+			<div class="office-panel__header">
+				<h2 class="office-panel__title">Office</h2>
+				<button class="office-panel__add" type="button" (click)="openAddOfficeModal()">
+					<span class="office-panel__add-icon">+</span>
+					Add new location/office
+				</button>
+			</div>
 				<ng-container *ngIf="officeMarkers$ | async as officeMarkers">
 					<div class="office-list" *ngIf="officeMarkers.length > 0; else noOfficeMarkers">
 						<article class="office-card" *ngFor="let office of officeMarkers">
@@ -977,12 +1084,9 @@
 					</div>
 				</ng-container>
 			</section>
-		</main>
-	</div>
-</section>
 
-<!-- Session Image Collection Panel -->
-<section class="session-image-collection-panel" *ngIf="activePanel === 'sessionImage'">
+			<!-- Session Image Collection Panel -->
+			<section class="session-image-collection-panel" *ngIf="activePanel === 'sessionImage'">
 	<div class="session-image-collection__header">
 		<h2>All Session Images</h2>
 		<p class="session-image-collection__subtitle">Browse all your session images and their related S3 data</p>
@@ -1138,5 +1242,333 @@
 				</div>
 			</div>
 		</div>
+	</div>
+</section>
+
+			<!-- Gallery Panel for All Session Images -->
+			<ng-container *ngIf="userGalleryImages$ | async as galleryImages">
+				<section class="gallery-panel" *ngIf="activePanel === 'allSessionImages'">
+		<div class="gallery-header">
+			<h2 class="gallery-title">User Image Gallery</h2>
+			<p class="gallery-subtitle">All session images with user prefix</p>
+			
+			<div class="gallery-controls">
+				<div class="gallery-search-wrapper">
+					<svg class="gallery-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+						<path d="M11 19C15.4183 19 19 15.4183 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+						<path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+					</svg>
+					<input 
+						type="text" 
+						class="gallery-search-input" 
+						placeholder="Search by filename, session, or user..."
+						[(ngModel)]="gallerySearchTerm"
+						(input)="onGallerySearchChange($event.target.value)"
+					/>
+				</div>
+				<button 
+					class="gallery-filter-btn" 
+					type="button" 
+					(click)="openGalleryFilterOverlay()"
+					title="Filter gallery"
+					aria-label="Filter gallery"
+				>
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+						<path d="M3 6h18M7 12h10M9 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+					</svg>
+					Filter
+				</button>
+				<button 
+					class="gallery-sort-btn" 
+					(click)="openGallerySortOverlay()" 
+					type="button" 
+					title="Sort gallery"
+					aria-label="Sort gallery"
+				>
+					<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+						<path d="M5 3v14M15 3v14M5 9h10M5 14h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+					</svg>
+					Sort: Most Recent
+				</button>
+			</div>
+		</div>
+
+		<!-- Sort Overlay for Gallery -->
+		<div *ngIf="isGallerySortOverlayOpen" class="gallery-sort-overlay" (click)="closeGallerySortOverlay()" role="dialog" aria-label="Sort gallery menu">
+			<div class="gallery-sort-menu" (click)="$event.stopPropagation()">
+				<div class="gallery-sort-header">
+					<h3>Sort Images</h3>
+					<button class="close-gallery-sort-btn" (click)="closeGallerySortOverlay()" type="button">✕</button>
+				</div>
+				<div class="gallery-sort-options">
+					<div class="gallery-sort-section">
+						<h4>By Filename</h4>
+						<button class="gallery-sort-option" (click)="sortGalleryImages('filename-az'); closeGallerySortOverlay()" [class.active]="gallerySortType === 'filename-az'" type="button">
+							<span>A to Z</span>
+						</button>
+						<button class="gallery-sort-option" (click)="sortGalleryImages('filename-za'); closeGallerySortOverlay()" [class.active]="gallerySortType === 'filename-za'" type="button">
+							<span>Z to A</span>
+						</button>
+					</div>
+					<div class="gallery-sort-section">
+						<h4>By Date</h4>
+						<button class="gallery-sort-option" (click)="sortGalleryImages('date-newest'); closeGallerySortOverlay()" [class.active]="gallerySortType === 'date-newest'" type="button">
+							<span>Newest First</span>
+						</button>
+						<button class="gallery-sort-option" (click)="sortGalleryImages('date-oldest'); closeGallerySortOverlay()" [class.active]="gallerySortType === 'date-oldest'" type="button">
+							<span>Oldest First</span>
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- Filter Overlay for Gallery -->
+		<div *ngIf="isGalleryFilterOverlayOpen" class="gallery-filter-overlay" (click)="closeGalleryFilterOverlay()" role="dialog" aria-label="Filter gallery">
+			<div class="gallery-filter-modal" (click)="$event.stopPropagation()">
+				<div class="gallery-filter-header">
+					<h3>Filter Images</h3>
+					<button class="close-gallery-filter-btn" (click)="closeGalleryFilterOverlay()" type="button">✕</button>
+				</div>
+				<div class="gallery-filter-content">
+					<div class="gallery-filter-group">
+						<label for="gallery-filter-filename">Filename</label>
+						<input 
+							id="gallery-filter-filename"
+							type="text" 
+							class="gallery-filter-input" 
+							placeholder="Search by filename"
+							[(ngModel)]="galleryFilters.filename"
+						/>
+					</div>
+					<div class="gallery-filter-group">
+						<label for="gallery-filter-sessionid">Session ID</label>
+						<input 
+							id="gallery-filter-sessionid"
+							type="text" 
+							class="gallery-filter-input" 
+							placeholder="Search by session ID"
+							[(ngModel)]="galleryFilters.sessionId"
+						/>
+					</div>
+					<div class="gallery-filter-group">
+						<label for="gallery-filter-userid">User ID</label>
+						<input 
+							id="gallery-filter-userid"
+							type="text" 
+							class="gallery-filter-input" 
+							placeholder="Search by user ID"
+							[(ngModel)]="galleryFilters.userId"
+						/>
+					</div>
+					<div class="gallery-filter-group">
+						<label for="gallery-filter-datefrom">Date From</label>
+						<input 
+							id="gallery-filter-datefrom"
+							type="date" 
+							class="gallery-filter-input"
+							[(ngModel)]="galleryFilters.dateFrom"
+						/>
+					</div>
+					<div class="gallery-filter-group">
+						<label for="gallery-filter-dateto">Date To</label>
+						<input 
+							id="gallery-filter-dateto"
+							type="date" 
+							class="gallery-filter-input"
+							[(ngModel)]="galleryFilters.dateTo"
+						/>
+					</div>
+				</div>
+				<div class="gallery-filter-actions">
+					<button class="gallery-filter-btn-reset" type="button" (click)="resetGalleryFilters()">Reset</button>
+					<button class="gallery-filter-btn-apply" type="button" (click)="closeGalleryFilterOverlay()">Apply</button>
+				</div>
+			</div>
+		</div>
+
+		<div class="gallery-grid" *ngIf="getFilteredAndSortedGalleryImages(galleryImages).length > 0; else noGalleryImages">
+			<article class="gallery-card" *ngFor="let image of getFilteredAndSortedGalleryImages(galleryImages)">
+				<div class="gallery-card__image" [style.backgroundImage]="'url(' + image.original + ')'"></div>
+				<div class="gallery-card__overlay" (click)="openGalleryImageModal(image, galleryImages, $event)">
+					<div class="gallery-card__info">
+						<h3>{{ image.filename }}</h3>
+						<p class="gallery-card__session">{{ image.sessionId }}</p>
+						<p class="gallery-card__user">{{ image.userId }}</p>
+						<p class="gallery-card__timestamp">{{ formatCreatedAt(image.timestamp) }}</p>
+						<div class="gallery-card__prediction" *ngIf="image.hasPrediction">
+							<span class="prediction-badge">
+								{{ image.prediction?.type }}
+							</span>
+						</div>
+					</div>
+				</div>
+			</article>
+		</div>
+
+		<ng-template #noGalleryImages>
+			<div class="gallery-empty">
+				<p>No images found in gallery.</p>
+			</div>
+		</ng-template>
+	</section>
+
+		<!-- Gallery Image Viewer Modal -->
+		<div class="gallery-image-overlay" *ngIf="showGalleryImageModal" (click)="closeGalleryImageModal()" aria-modal="true" role="dialog" aria-label="View Gallery Image">
+			<div class="gallery-image-modal" (click)="$event.stopPropagation()">
+		<!-- Close Button -->
+		<button class="gallery-image-close" type="button" (click)="closeGalleryImageModal()" aria-label="Close modal">✕</button>
+
+		<!-- Modal Layout: Image on left, metadata on right -->
+		<div class="gallery-image-layout">
+			<!-- Image Viewer -->
+			<div class="gallery-image-viewer">
+				<div class="gallery-image-frame" [style.backgroundImage]="'url(' + getGalleryImageUrl() + ')'"></div>
+			</div>
+
+			<!-- Metadata Panel -->
+			<div class="gallery-image-metadata">
+				<div class="metadata-section">
+					<label class="metadata-label">Display Mode</label>
+					<button 
+						class="display-mode-toggle" 
+						type="button" 
+						(click)="toggleGalleryImageDisplayMode()"
+						[title]="'Switch to ' + (galleryImageDisplayMode === 'original' ? 'withboxes' : 'original')"
+					>
+						{{ galleryImageDisplayMode === 'original' ? 'Original' : 'With Boxes' }}
+					</button>
+					<!-- Debug: Show current state -->
+					<p style="font-size: 10px; color: #999; word-break: break-all; margin-top: 8px;">
+						DEBUG MODE: {{ galleryImageDisplayMode }}<br>
+						FILE: {{ selectedGalleryImage?.filename?.substring(0, 50) }}<br>
+						URL: {{ getGalleryImageUrl().substring(0, 50) }}...
+					</p>
+				</div>
+
+				<div class="metadata-section">
+					<label class="metadata-label">Filename</label>
+					<div class="metadata-filename">
+						<input type="text" class="metadata-input" [value]="selectedGalleryImage?.filename || ''" readonly />
+						<button class="copy-button" type="button" title="Copy filename">📋</button>
+					</div>
+				</div>
+
+				<div class="metadata-section">
+					<label class="metadata-label">Session ID</label>
+					<p class="metadata-value">{{ selectedGalleryImage?.sessionId || 'N/A' }}</p>
+				</div>
+
+				<div class="metadata-section">
+					<label class="metadata-label">User ID</label>
+					<p class="metadata-value">{{ selectedGalleryImage?.userId || 'N/A' }}</p>
+				</div>
+
+				<div class="metadata-section">
+					<label class="metadata-label">Timestamp</label>
+					<p class="metadata-value">{{ formatCreatedAt(selectedGalleryImage?.timestamp) }}</p>
+				</div>
+
+				<div class="metadata-section" *ngIf="selectedGalleryImage?.hasPrediction">
+					<label class="metadata-label">Prediction</label>
+					<span class="prediction-badge-large">{{ selectedGalleryImage?.prediction?.type }}</span>
+				</div>
+
+				<div class="metadata-actions">
+					<button 
+						class="favorite-toggle" 
+						type="button" 
+						(click)="toggleGalleryImageFavorite()"
+						[class.is-favorited]="galleryImageIsFavorite"
+					>
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+							<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="currentColor" stroke-width="1.5"/>
+						</svg>
+						{{ galleryImageIsFavorite ? 'Favorited' : 'Add to Favorites' }}
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+		<!-- Gallery Image Viewer Modal -->
+		<div class="gallery-image-overlay" *ngIf="showGalleryImageModal" (click)="closeGalleryImageModal()" aria-modal="true" role="dialog" aria-label="View Gallery Image">
+			<div class="gallery-image-modal" (click)="$event.stopPropagation()">
+					<!-- Close Button -->
+					<button class="gallery-image-close" type="button" (click)="closeGalleryImageModal()" aria-label="Close modal">✕</button>
+
+					<!-- Modal Layout: Image on left, metadata on right -->
+					<div class="gallery-image-layout">
+						<!-- Image Viewer -->
+						<div class="gallery-image-viewer">
+							<div class="gallery-image-frame" [style.backgroundImage]="'url(' + getGalleryImageUrl() + ')'"></div>
+						</div>
+
+						<!-- Metadata Panel -->
+						<div class="gallery-image-metadata">
+							<div class="metadata-section">
+								<label class="metadata-label">Display Mode</label>
+								<button 
+									class="display-mode-toggle" 
+									type="button" 
+									(click)="toggleGalleryImageDisplayMode()"
+									[title]="'Switch to ' + (galleryImageDisplayMode === 'original' ? 'withboxes' : 'original')"
+								>
+									{{ galleryImageDisplayMode === 'original' ? 'Original' : 'With Boxes' }}
+								</button>
+								<p style="font-size: 10px; color: #999; word-break: break-all; margin-top: 8px;">
+									DEBUG MODE: {{ galleryImageDisplayMode }}<br>
+									FILE: {{ selectedGalleryImage?.filename?.substring(0, 50) }}<br>
+									URL: {{ getGalleryImageUrl().substring(0, 50) }}...
+								</p>
+							</div>
+
+							<div class="metadata-section">
+								<label class="metadata-label">Filename</label>
+								<div class="metadata-filename">
+									<input type="text" class="metadata-input" [value]="selectedGalleryImage?.filename || ''" readonly />
+									<button class="copy-button" type="button" title="Copy filename">📋</button>
+								</div>
+							</div>
+
+							<div class="metadata-section">
+								<label class="metadata-label">Session ID</label>
+								<p class="metadata-value">{{ selectedGalleryImage?.sessionId || 'N/A' }}</p>
+							</div>
+
+							<div class="metadata-section">
+								<label class="metadata-label">User ID</label>
+								<p class="metadata-value">{{ selectedGalleryImage?.userId || 'N/A' }}</p>
+							</div>
+
+							<div class="metadata-section">
+								<label class="metadata-label">Timestamp</label>
+								<p class="metadata-value">{{ formatCreatedAt(selectedGalleryImage?.timestamp) }}</p>
+							</div>
+
+							<div class="metadata-section" *ngIf="selectedGalleryImage?.hasPrediction">
+								<label class="metadata-label">Prediction</label>
+								<span class="prediction-badge-large">{{ selectedGalleryImage?.prediction?.type }}</span>
+							</div>
+
+							<div class="metadata-actions">
+								<button 
+									class="favorite-toggle" 
+									type="button" 
+									(click)="toggleGalleryImageFavorite()"
+									[class.is-favorited]="galleryImageIsFavorite"
+								>
+									<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+										<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" stroke="currentColor" stroke-width="1.5"/>
+									</svg>
+									{{ galleryImageIsFavorite ? 'Favorited' : 'Add to Favorites' }}
+								</button>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+</ng-container>
+	</main>
 	</div>
 </section>
