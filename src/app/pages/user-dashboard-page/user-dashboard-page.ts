@@ -300,7 +300,7 @@ export class UserDashboardPage {
   private _thumbScrollTimeout: any = null;
   // sessions list for session selection UI
   selectedSessionId: string | null = null;
-  sessionIsPristine: boolean = false; // Tracks if current session has had images added during this visit
+  sessionIsPristine: boolean = true; // Tracks if current session has had images added during this visit
   imagesUploadedThisSession: number = 0; // Track number of images uploaded during this page visit
   // Process Window state
   private backButtonSub: any; // hardware back handler
@@ -1288,6 +1288,22 @@ export class UserDashboardPage {
   }
 
   /**
+   * Toggle the pristine state of the current session
+   */
+  toggleSessionPristineState(): void {
+    this.sessionIsPristine = !this.sessionIsPristine;
+    console.log('[UserDashboardPage] Session pristine state toggled to:', this.sessionIsPristine);
+  }
+
+  /**
+   * Reset session to pristine state (true) - typically called when starting a new session
+   */
+  resetSessionPristineState(): void {
+    this.sessionIsPristine = true;
+    console.log('[UserDashboardPage] Session reset to pristine state');
+  }
+
+  /**
    * Trigger a brief glow effect when an image is processed
    */
   private triggerProcessedGlow(durationMs?: number) {
@@ -1703,6 +1719,7 @@ export class UserDashboardPage {
       }
       // Increment upload counter for this session
       this.imagesUploadedThisSession += 1;
+      this.sessionIsPristine = false; // Mark session as no longer pristine
       // keep counters in sync with persistent storage
       await this.updatePhotoCounts();
       // Force UI update and center detection with longer delay to ensure DOM is ready
@@ -1747,6 +1764,7 @@ export class UserDashboardPage {
           this.imagePaths.unshift({ original: entry.original, withBoxes: entry.original, fileName: entry.filename, rawPrediction: entry.prediction });
           // Increment upload counter for this session
           this.imagesUploadedThisSession += 1;
+          this.sessionIsPristine = false; // Mark session as no longer pristine
           await this.updatePhotoCounts();
         } catch (e) {
           console.warn('[UploadImagePage] Failed to persist fallback entry after timeout', e);
@@ -2505,6 +2523,12 @@ export class UserDashboardPage {
       }
 
       const userId = currentUser.uid;
+      const searchPrefix = `userId:${userId}`;
+      
+      console.log('[loadAllSessionImagesWithS3] Current logged in user:', currentUser);
+      console.log('[loadAllSessionImagesWithS3] Current logged in user (userId here):', userId);
+      console.log('[loadAllSessionImagesWithS3] The prefix to search userId:', searchPrefix);
+      console.log('[loadAllSessionImagesWithS3] Using prefix to search for S3 images:', searchPrefix);
       console.log('[loadAllSessionImagesWithS3] Loading sessions for user:', userId);
 
       // Load all sessions for current user from subcollection
@@ -2665,6 +2689,19 @@ export class UserDashboardPage {
   backToSessions(): void {
     this.selectedSessionImage = null;
     this.setPanel('sessions');
+  }
+
+  // Back button action - returns to sessions panel
+  onBack(): void {
+    this.sessionIsPristine = true;
+    this.backToSessions();
+  }
+
+  // Finish button action - navigates to feedback page
+  goToFeedBackPage(): void {
+    // TODO: Implement navigation to feedback page
+    // This should navigate to the feedback/completion page after session
+    console.log('Navigate to feedback page');
   }
 
 }
