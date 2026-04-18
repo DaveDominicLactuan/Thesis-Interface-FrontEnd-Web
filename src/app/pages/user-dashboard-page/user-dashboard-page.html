@@ -98,6 +98,15 @@
 	</aside>
 
 	<main class="content" [class.content--network]="activePanel === 'network'">
+		<!-- File Input (hidden) for web file selection -->
+		<input 
+			#fileInput
+			type="file" 
+			multiple 
+			accept="image/*" 
+			style="display: none;"
+			(change)="onFileSelected($event)"
+		/>
 			<!-- <div class="content__header" *ngIf="activePanel !== 'network'">
 				<div class="pill">{{ panelPillLabel }}</div>
 				<h2>{{ panelHeaderTitle }}</h2>
@@ -558,44 +567,39 @@
 						<p class="upload-text-main">Drag & Drop your images here to start session</p>
 						<p class="upload-text-or">or</p>
 						
-						<button class="upload-button" type="button" (click)="toggleSessionPristineState()">
-							Upload image
-						</button>
-					</div>
-					
-					<p class="upload-support">Supports: jpg, png, webp</p>
+					<button class="upload-button" type="button" (click)="initializeSessionAndPickImages()">
+						Upload image
+					</button>
 				</div>
+				
+				<p class="upload-support">Supports: jpg, png, webp</p>
 			</div>
+		</div>
 
-			<!-- Design 2: Editing State - Show when sessionIsPristine is false (existing content) -->
-			<div *ngIf="!sessionIsPristine">
-				<!-- Process Window Modal -->
-				<div *ngIf="isProcessWindowOpen" class="process-window-backdrop" (click)="closeProcessWindow()">
-				  <div class="process-window-modal" (click)="$event.stopPropagation()">
-				    <div class="process-window-header">
-				      <h2>Process Window</h2>
-				    </div>
-				    <div class="process-window-content">
-				      <div class="process-section-title">Photos</div>
-				      <div class="process-info-row">
-				        <span class="process-label">Photos Taken</span>
-				        <span class="process-value">{{ photosTaken }}</span>
-				      </div>
-				      <div class="process-info-row">
-				        <span class="process-label">Photos Processed</span>
-				        <span class="process-value">{{ photosProcessed }}</span>
-				      </div>
-				      <div class="process-info-row">
-				        <span class="process-label">Cracks Detected in Image</span>
-				        <span class="process-value">{{ totalBoundingBoxesCreated }}</span>
-				      </div>
-				    </div>
-				  </div>
-				</div>
-
-				<!-- Thumbnail section (outside control-bar, above) -->
-				<!-- Top spinner overlay (shows when isProcessing is true) -->
-				<div *ngIf="isProcessing" class="top-spinner-overlay">
+		<!-- Design 2: Editing State - Show when sessionIsPristine is false (existing content) -->
+		<div *ngIf="!sessionIsPristine">
+			<!-- Process Window Modal -->
+			<div *ngIf="isProcessWindowOpen" class="process-window-backdrop" (click)="closeProcessWindow()">
+			  <div class="process-window-modal" (click)="$event.stopPropagation()">
+			    <div class="process-window-header">
+			      <h2>Process Window</h2>
+			    </div>
+			    <div class="process-window-content">
+			      <div class="process-section-title">Photos</div>
+			      <div class="process-info-row">
+			        <span class="process-label">Photos Taken</span>
+			        <span class="process-value">{{ photosTaken }}</span>
+			      </div>
+			      <div class="process-info-row">
+			        <span class="process-label">Photos Processed</span>
+			        <span class="process-value">{{ photosProcessed }}</span>
+			      </div>
+			      <div class="process-info-row">
+			        <span class="process-label">Cracks Detected in Image</span>
+			        <span class="process-value">{{ totalBoundingBoxesCreated }}</span>
+			      </div>
+			    </div>
+			  </div>
 				  <div class="spinner-container-rect large-spinner">
 				    <svg class="rect-spinner" width="345" height="635">
 				      <rect x="10" y="10" width="325" height="615" rx="60" ry="60" class="rect-spinner-path" />
@@ -664,17 +668,48 @@
 				  </div>
 				</div>
 
+				<!-- Session Save Section -->
+				<!-- <div class="session-save-container">
+					<div class="session-save-box">
+						<h3 class="session-save-title">Save Session</h3>
+						<div class="session-save-form">
+							<div class="form-group">
+								<label for="sessionName" class="form-label">Session Name:</label>
+								<input 
+									type="text" 
+									id="sessionName" 
+									class="form-input" 
+									placeholder="Enter session name (optional)"
+									[(ngModel)]="sessionName"
+									[disabled]="isProcessing"
+								/>
+							</div>
+							<div class="button-row">
+								<button 
+									type="button" 
+									class="save-button" 
+									(click)="saveSessionWithImages(sessionName)"
+									[disabled]="imagePaths.length === 0 || isProcessing"
+									aria-label="Save Session">
+									{{ isProcessing ? 'Saving...' : 'Save Session to Cloud' }}
+								</button>
+								<button 
+									type="button" 
+									class="cancel-button" 
+									(click)="resetSessionPristineState()"
+									[disabled]="isProcessing"
+									aria-label="Cancel Session">
+									Cancel
+								</button>
+							</div>
+						</div>
+					</div>
+				</div> -->
+
 				<!-- Back button at the top left corner -->
 				<div class="back-button-container">
 				  <button class="back-btn" type="button" (click)="onBack()">
 				    <img src="assets/back.png" alt="Back" class="back-icon" />
-				  </button>
-				</div>
-
-				<!-- Finish/Check button at the top right corner -->
-				<div class="back-button-container2">
-				  <button class="back-btn2" type="button" (click)="goToFeedBackPage()">
-				    <img src="assets/Check_Black.png" alt="Finish" class="back-icon" />
 				  </button>
 				</div>
 			</div>
@@ -924,6 +959,12 @@
 								</button>
 								<button class="sort-option" (click)="sortSessions('images-least'); closeSortOverlay()" [class.active]="currentSort === 'images-least'" type="button">
 									<span>Least Images</span>
+								</button>
+							</div>
+							<div class="sort-section">
+								<h4>By User</h4>
+								<button class="sort-option" type="button" title="Filter by current user ID">
+									<span>{{ this.userIdPrefix }}</span>
 								</button>
 							</div>
 						</div>
@@ -1367,7 +1408,13 @@
 						<button class="gallery-sort-option" (click)="sortGalleryImages('date-oldest'); closeGallerySortOverlay()" [class.active]="gallerySortType === 'date-oldest'" type="button">
 							<span>Oldest First</span>
 						</button>
+						<button class="gallery-sort-option" type="button" title="Filter by current user ID">
+									<span>{{ this.userIdPrefix }}</span>
+								</button>
 					</div>
+					<button class="gallery-sort-option" type="button" title="Filter by current user ID">
+									<span>{{ this.userIdPrefix }}</span>
+								</button>
 				</div>
 			</div>
 		</div>

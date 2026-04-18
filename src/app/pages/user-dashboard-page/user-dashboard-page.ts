@@ -254,7 +254,8 @@ export class UserDashboardPage {
   showWithBoxes = false;
   selectedThumbSrc: string | null = null;
   selectedImageTitle = '';
-
+  sessionName: string = '';
+  userIdPrefix: string = '';
   
   @ViewChild('video') videoRef!: ElementRef<HTMLVideoElement>;
   @ViewChild('canvas') canvasRef!: ElementRef<HTMLCanvasElement>;
@@ -846,6 +847,23 @@ export class UserDashboardPage {
     this.loadCurrentUserOfficeMarkers(currentUser.uid);
     this.loadUserChats(currentUser.uid);
     await this.loadSessions();
+    this.logCurrentUserInfo();
+  }
+
+  /**
+   * Log the current logged-in user information to console
+   * Displays userId and a search prefix for filtering
+   */
+  private logCurrentUserInfo(): void {
+    const currentUser = this.auth3.getCurrentUser();
+    if (!currentUser) {
+      console.log('[UserDashboardPage] No user logged in');
+      return;
+    }
+
+    const userId = currentUser.uid;
+     this.userIdPrefix = `userId:${userId}`;
+    console.log(`current logged in user ${userId}, the prefix to search ${this.userIdPrefix}`);
   }
 
   getFullName(profile: UserProfile) {
@@ -1288,11 +1306,82 @@ export class UserDashboardPage {
   }
 
   /**
-   * Toggle the pristine state of the current session
+   * Toggle the pristine state - when entering editing state, initialize a new session
+   * After creating the session, automatically open the file picker to upload images
    */
-  toggleSessionPristineState(): void {
-    this.sessionIsPristine = !this.sessionIsPristine;
-    console.log('[UserDashboardPage] Session pristine state toggled to:', this.sessionIsPristine);
+  async toggleSessionPristineState(): Promise<void> {
+    try {
+      if (this.sessionIsPristine) {
+        // Transitioning from pristine to editing state - create new session
+        await this.createNewSession();
+        this.sessionIsPristine = false;
+        // Automatically open file picker after entering editing state
+        setTimeout(() => this.pickImagesMobile(), 100);
+      } else {
+        // Transitioning to pristine state (reset)
+        this.resetSessionPristineState();
+      }
+      console.log('[UserDashboardPage] Session pristine state toggled to:', this.sessionIsPristine);
+    } catch (e) {
+      console.error('[UserDashboardPage] Failed to toggle session state:', e);
+      alert('Failed to initialize session. Please try again.');
+    }
+  }
+
+  /**
+   * Initialize a new session and open file picker without changing UI state yet
+   * The pristine state will change to false only when images are actually added
+   */
+  async initializeSessionAndPickImages(): Promise<void> {
+    try {
+      // Create a new session for image upload
+      await this.createNewSession();
+      // Open file picker without changing pristine state - that will happen when files are actually selected
+      setTimeout(() => this.pickImagesMobile(), 100);
+      console.log('[UserDashboardPage] Session initialized and file picker opened');
+    } catch (e) {
+      console.error('[UserDashboardPage] Failed to initialize session and pick images:', e);
+      alert('Failed to initialize session. Please try again.');
+    }
+  }
+
+  /**
+   * Create a new empty session for the current user
+   */
+  private async createNewSession(): Promise<void> {
+    try {
+      const user = this.auth3.getCurrentUser();
+      if (!user || !user.uid) {
+        throw new Error('No authenticated user');
+      }
+
+      // Generate unique session name with timestamp
+      const now = new Date();
+      const sessionName = `Session-${now.toLocaleDateString()}-${now.toLocaleTimeString()}`;
+
+      // Create session using ImageStorage service
+      const session = this.imageStorage.createSession(
+        sessionName,
+        [], // empty image keys
+        user.uid,
+        user.uid,
+        'user'
+      );
+
+      this.selectedSessionId = session.id;
+      this.sessionImagePaths = [];
+      this.capturedImages = [];
+      this.imagePaths = [];
+      this.photosTaken = 0;
+      this._photosProcessed = 0;
+      this.totalBoundingBoxesCreated = 0;
+      this.imagesUploadedThisSession = 0;
+
+      console.log('[UserDashboardPage] New session created:', session.id);
+    } catch (e) {
+      console.error('[UserDashboardPage] Failed to create new session:', e);
+      throw e;
+    }
   }
 
   /**
@@ -1300,6 +1389,14 @@ export class UserDashboardPage {
    */
   resetSessionPristineState(): void {
     this.sessionIsPristine = true;
+    this.selectedSessionId = null;
+    this.sessionImagePaths = [];
+    this.capturedImages = [];
+    this.imagePaths = [];
+    this.photosTaken = 0;
+    this._photosProcessed = 0;
+    this.totalBoundingBoxesCreated = 0;
+    this.imagesUploadedThisSession = 0;
     console.log('[UserDashboardPage] Session reset to pristine state');
   }
 
@@ -1526,44 +1623,95 @@ export class UserDashboardPage {
 
   // Start Session Methods
 
-  /** Mobile image picker — attempts Capacitor Photos API on native, falls back to file input on web */
+  /** Image picker — uses file input on web (ng serve/browser) and Capacitor on native platforms */
   async pickImagesMobile() {
     try {
-      // NOTE: On web, this uses the file input instead of Capacitor Camera API
-      // Try Capacitor first if available
+      const isWebEnvironment = typeof window !== 'undefined' && (!((window as any).Capacitor?.isNative || false));
+      
+      // For web environment (ng serve, browsers), use file input directly
+      if (isWebEnvironment) {
+        console.log('[UserDashboardPage] Using web file input for image selection');
+        const fileInput = this.fileInputRef?.nativeElement;
+        if (fileInput) {
+          fileInput.accept = 'image/*';
+          fileInput.multiple = true;
+          fileInput.click();
+        } else {
+          console.error('[UserDashboardPage] File input reference not found');
+          alert('Unable to open file picker. Please try again.');
+        }
+        return;
+      }
+
+      // For native platforms, try Capacitor Camera API
       const Camera = (window as any).Capacitor?.Plugins?.Camera;
       const CameraResultType = (window as any).Capacitor?.Plugins?.CameraResultType;
       const CameraSource = (window as any).Capacitor?.Plugins?.CameraSource;
       
       if (Camera && CameraResultType && CameraSource) {
         try {
-          const photo = await Camera.getPhoto({ quality: 80, allowEditing: false, resultType: CameraResultType.Base64, source: CameraSource.Photos });
-          if (photo && photo.base64String) {
+          console.log('[UserDashboardPage] Using Capacitor Camera for native image selection');
+          const photo = await Camera.getPhoto({
+            quality: 80,
+            allowEditing: false,
+            resultType: CameraResultType.Base64,
+            source: CameraSource.Photos
+          });
+
+          if (photo?.base64String) {
             const dataUrl = `data:image/jpeg;base64,${photo.base64String}`;
-            const galleryFilename = `Gallery-${Date.now()}.jpg`;
-            console.log(`📸 Picked image from gallery: ${galleryFilename}`);
+            const filename = `photo-${Date.now()}.jpg`;
+            console.log('[UserDashboardPage] Processing native camera photo:', filename);
+
             try {
-              await Promise.race([this.processDataUrl(dataUrl, `mobile-${Date.now()}.jpg`), new Promise((_, rej) => setTimeout(() => rej(new Error('processing-timeout')), 10_000))]);
+              await Promise.race([
+                this.processDataUrl(dataUrl, filename),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('processing-timeout')), 10_000))
+              ]);
             } catch (e) {
-              console.warn('[UserDashboardPage] pickImagesMobile: processing failed or timed out', e);
+              console.warn('[UserDashboardPage] Image processing failed or timed out:', e);
+              alert('Failed to process image. Please try again.');
             }
           }
-          return;
         } catch (e) {
-          console.warn('[UserDashboardPage] Capacitor Camera failed, falling back to web file input', e);
+          console.warn('[UserDashboardPage] Capacitor Camera error:', e);
+          alert('Camera access failed. Please check permissions and try again.');
+        }
+      } else {
+        console.warn('[UserDashboardPage] Capacitor not available, falling back to file input');
+        const fileInput = this.fileInputRef?.nativeElement;
+        if (fileInput) {
+          fileInput.accept = 'image/*';
+          fileInput.click();
         }
       }
+    } catch (e) {
+      console.error('[UserDashboardPage] pickImagesMobile unexpected error:', e);
+      alert('An unexpected error occurred. Please try again.');
+    }
+  }
 
-      // Fallback to web file input
-      const fileInput = this.fileInputRef?.nativeElement;
-      if (fileInput) {
-        fileInput.accept = 'image/*';
-        fileInput.click();
-      } else {
-        console.warn('[UserDashboardPage] No file input available');
+  /**
+   * Handle file input change - processes selected files
+   */
+  async onFileSelected(event: any): Promise<void> {
+    try {
+      const fileList: FileList = event.target.files;
+      if (!fileList || fileList.length === 0) return;
+
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        if (file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = async (e: any) => {
+            const dataUrl = e.target.result as string;
+            await this.processDataUrl(dataUrl, file.name);
+          };
+          reader.readAsDataURL(file);
+        }
       }
     } catch (e) {
-      console.warn('[UserDashboardPage] pickImagesMobile failed', e);
+      console.warn('[UserDashboardPage] onFileSelected failed', e);
     }
   }
 
@@ -1777,6 +1925,123 @@ export class UserDashboardPage {
       this.isProcessing = false;
       // Log cumulative bounding box stats after upload processing
       this.logBoundingBoxStats();
+    }
+  }
+
+  /**
+   * Save the current session with all images to Firestore and S3
+   * Uploads images to S3 and saves session metadata to Firestore
+   */
+  async saveSessionWithImages(sessionName?: string): Promise<boolean> {
+    try {
+      const user = this.auth3.getCurrentUser();
+      if (!user || !user.uid) {
+        alert('No authenticated user found. Please log in and try again.');
+        return false;
+      }
+
+      if (!this.selectedSessionId) {
+        alert('No active session. Please upload images first.');
+        return false;
+      }
+
+      const userId = user.uid;
+      const session = this.imageStorage.getSession(this.selectedSessionId);
+      
+      if (!session) {
+        alert('Session not found. Please try again.');
+        return false;
+      }
+
+      // Update session name if provided
+      if (sessionName && sessionName.trim()) {
+        this.imageStorage.updateSessionName(this.selectedSessionId, sessionName.trim());
+      }
+
+      // Show progress indicator
+      this.isProcessing = true;
+      this.cdr.detectChanges();
+
+      // Get all images in the session
+      const sessionImages = this.imagePaths.filter(img => img.fileName);
+      
+      if (sessionImages.length === 0) {
+        alert('No images to save. Please upload images first.');
+        this.isProcessing = false;
+        return false;
+      }
+
+      console.log(`[UserDashboardPage] Saving session ${this.selectedSessionId} with ${sessionImages.length} images...`);
+
+      // Upload each image to S3 and update Firestore
+      for (let i = 0; i < sessionImages.length; i++) {
+        const imgData = sessionImages[i];
+        
+        try {
+          // Generate S3 paths
+          const originalFileName = `original_${i}_${Date.now()}.jpg`;
+          const withBoxesFileName = `withboxes_${i}_${Date.now()}.jpg`;
+
+          // Upload original image
+          const originalResult = await this.imageStorage.uploadSessionImageOriginal(
+            imgData.original,
+            this.selectedSessionId,
+            originalFileName
+          );
+
+          // Upload withBoxes image if available
+          let withBoxesResult = null;
+          if (imgData.withBoxes && imgData.withBoxes !== imgData.original) {
+            withBoxesResult = await this.imageStorage.uploadSessionImageWithBoxes(
+              imgData.withBoxes,
+              this.selectedSessionId,
+              withBoxesFileName
+            );
+          }
+
+          // Build session image metadata
+          const storedImage: StoredImage = {
+            original: imgData.original,
+            withBoxes: imgData.withBoxes,
+            timestamp: new Date().toISOString(),
+            filename: imgData.fileName,
+            sessionId: this.selectedSessionId,
+            userId: userId,
+            originalS3Key: originalResult?.s3Key,
+            originalS3Url: originalResult?.url,
+            withBoxesS3Key: withBoxesResult?.s3Key,
+            withBoxesS3Url: withBoxesResult?.url,
+            prediction: imgData.rawPrediction,
+            hasPrediction: !!imgData.rawPrediction,
+          };
+
+          // Save to Firestore
+          await this.imageStorage.saveImageToUser(userId, storedImage);
+
+          console.log(`[UserDashboardPage] Saved image ${i + 1}/${sessionImages.length} to Firestore and S3`);
+        } catch (e) {
+          console.error(`[UserDashboardPage] Failed to save image ${i}:`, e);
+          // Continue with next image on error
+        }
+      }
+
+      // Save session to Firestore
+      await this.imageStorage.saveSessionToUser(userId, session);
+      console.log(`[UserDashboardPage] Session ${this.selectedSessionId} saved to Firestore`);
+
+      // Reset state
+      this.isProcessing = false;
+      this.resetSessionPristineState();
+      this.cdr.detectChanges();
+
+      alert(`Session "${session.name}" saved successfully with ${sessionImages.length} image(s)`);
+      return true;
+
+    } catch (e) {
+      console.error('[UserDashboardPage] Failed to save session:', e);
+      this.isProcessing = false;
+      alert('Failed to save session. See console for details.');
+      return false;
     }
   }
 

@@ -1200,6 +1200,143 @@
 	font-size: 14px;
 }
 
+/* ==================== Session Save Container Styles ==================== */
+
+.session-save-container {
+	position: fixed;
+	bottom: 0;
+	left: 0;
+	right: 0;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	padding: 20px;
+	background: rgba(0, 0, 0, 0.3);
+	backdrop-filter: blur(4px);
+	z-index: 50;
+}
+
+.session-save-box {
+	background: #ffffff;
+	border-radius: 12px;
+	box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+	padding: 24px;
+	max-width: 500px;
+	width: 100%;
+	border: 1px solid #e0e0e0;
+	animation: slideUp 0.3s ease-out;
+}
+
+@keyframes slideUp {
+	from {
+		transform: translateY(100%);
+		opacity: 0;
+	}
+	to {
+		transform: translateY(0);
+		opacity: 1;
+	}
+}
+
+.session-save-title {
+	margin: 0 0 16px 0;
+	font-size: 18px;
+	font-weight: 600;
+	color: #1a1a1a;
+}
+
+.session-save-form {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.form-group {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.form-label {
+	font-size: 13px;
+	font-weight: 600;
+	color: #333;
+}
+
+.form-input {
+	padding: 10px 12px;
+	border: 1px solid #ddd;
+	border-radius: 8px;
+	font-size: 14px;
+	font-family: inherit;
+	transition: border-color 0.2s ease;
+
+	&:focus {
+		outline: none;
+		border-color: #ff512f;
+		box-shadow: 0 0 0 3px rgba(255, 81, 47, 0.1);
+	}
+
+	&:disabled {
+		background-color: #f5f5f5;
+		color: #999;
+		cursor: not-allowed;
+	}
+}
+
+.button-row {
+	display: flex;
+	gap: 12px;
+	margin-top: 8px;
+}
+
+.save-button {
+	flex: 1;
+	padding: 12px 16px;
+	background: linear-gradient(90deg, #ff512f, #f09819);
+	color: #ffffff;
+	border: none;
+	border-radius: 8px;
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.2s ease;
+	box-shadow: 0 4px 12px rgba(255, 81, 47, 0.3);
+
+	&:hover:not(:disabled) {
+		transform: translateY(-2px);
+		box-shadow: 0 6px 16px rgba(255, 81, 47, 0.4);
+	}
+
+	&:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+}
+
+.cancel-button {
+	flex: 0.5;
+	padding: 12px 16px;
+	background: #f0f0f0;
+	color: #333;
+	border: 1px solid #ddd;
+	border-radius: 8px;
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.2s ease;
+
+	&:hover:not(:disabled) {
+		background: #e8e8e8;
+		border-color: #999;
+	}
+
+	&:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+}
+
 .selected-session {
 	margin-top: 18px;
 	border-top: 1px solid var(--line);
