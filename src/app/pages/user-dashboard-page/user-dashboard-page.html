@@ -577,142 +577,188 @@
 		</div>
 
 		<!-- Design 2: Editing State - Show when sessionIsPristine is false (existing content) -->
-		<div *ngIf="!sessionIsPristine">
-			<!-- Process Window Modal -->
-			<div *ngIf="isProcessWindowOpen" class="process-window-backdrop" (click)="closeProcessWindow()">
-			  <div class="process-window-modal" (click)="$event.stopPropagation()">
-			    <div class="process-window-header">
-			      <h2>Process Window</h2>
-			    </div>
-			    <div class="process-window-content">
-			      <div class="process-section-title">Photos</div>
-			      <div class="process-info-row">
-			        <span class="process-label">Photos Taken</span>
-			        <span class="process-value">{{ photosTaken }}</span>
-			      </div>
-			      <div class="process-info-row">
-			        <span class="process-label">Photos Processed</span>
-			        <span class="process-value">{{ photosProcessed }}</span>
-			      </div>
-			      <div class="process-info-row">
-			        <span class="process-label">Cracks Detected in Image</span>
-			        <span class="process-value">{{ totalBoundingBoxesCreated }}</span>
-			      </div>
-			    </div>
-			  </div>
-				  <div class="spinner-container-rect large-spinner">
-				    <svg class="rect-spinner" width="345" height="635">
-				      <rect x="10" y="10" width="325" height="615" rx="60" ry="60" class="rect-spinner-path" />
-				    </svg>
-				  </div>
-				</div>
-				<div *ngIf="sessionImagePaths.length === 0 && capturedImages.length === 0" class="thumbnail-placeholder"></div>
-				<div *ngIf="sessionImagePaths.length > 0" class="thumbnail-scroll2" [ngClass]="getThumbClasses(sessionImagePaths.length)">
-				  <img *ngFor="let img of sessionImagePaths" [src]="(showWithBoxes && img.withBoxes) ? img.withBoxes : img.original" class="thumbnail2" [style.border]="selectedThumbSrc===((showWithBoxes && img.withBoxes) ? img.withBoxes : img.original) ? '3px solid #f09819' : 'none'" (click)="onStoredThumbClick(img)" />
-				</div>
-				<div *ngIf="sessionImagePaths.length === 0 && capturedImages.length > 0" class="thumbnail-scroll2" [ngClass]="getThumbClasses(capturedImages.length)">
-				  <img *ngFor="let img of capturedImages" [src]="img" class="thumbnail2" [style.border]="selectedThumbSrc===img ? '3px solid #f09819' : 'none'" (click)="onStoredThumbClick({ original: img, withBoxes: img, fileName: '' })" />
+		<div *ngIf="!sessionIsPristine" class="session-editor-layout">
+			
+			<!-- Header with Toggle, Filename, and Finish Session Button -->
+			<div class="session-editor-header">
+				<!-- Left: Image Display Toggle -->
+				<div class="header-section header-left">
+					<label class="toggle-label" (click)="toggleImageDisplay()">
+						<span>{{ showWithBoxes ? 'With Boxes' : 'Original' }}</span>
+						<label class="switch">
+							<input type="checkbox" [(ngModel)]="showWithBoxes" (change)="detectCenterThumbnail()" />
+							<span class="slider round"></span>
+						</label>
+					</label>
 				</div>
 
-				<!-- Combined control bar (top on top, bottom below) -->
-				<div class="control-bar">
-				  <div class="top-bar">
-				    <!-- Center label showing current toggle state and selected image title -->
-				    <span class="top-title" [title]="selectedImageTitle">{{ getShortImageTitle(selectedImageTitle) || (showWithBoxes ? 'With Boxes' : 'Original') }}</span>
-
-				    <div class="toggle-wrapper">
-				      <label class="switch">
-				        <input type="checkbox" [(ngModel)]="showWithBoxes" (change)="detectCenterThumbnail()" />
-				        <span class="slider round"></span>
-				      </label>
-				    </div>
-				  </div>
-
-				  <div class="bottom-bar">
-				    <!-- Top section: keep existing controls here (spinner + action buttons) -->
-				    <div class="bottom-top-row">
-				      <!-- Images processed block (spinner on top, label below) -->
-				      <div class="func-action" (click)="openProcessWindow()">
-				          <div class="spinner-container-rect" [class.has-processed-images]="processedGlowActive">
-				          <svg *ngIf="isProcessing" class="rect-spinner" width="70" height="40">
-				            <rect x="2" y="2" width="66" height="36" rx="12" ry="12" class="rect-spinner-path" />
-				          </svg>
-				          <div class="center-value-rect">{{ photosProcessed }}/{{ photosTaken }}</div>
-				          <div class="red-circle" [ngClass]="{ 'green': photosProcessed === photosTaken, 'red': photosProcessed < photosTaken }"></div>
-				        </div>
-				      </div>
-
-				      <!-- Upload and Finish blocks (now siblings of the spinner block for even spacing) -->
-				       <div class="func-action" (click)="pickImagesMobile()" >
-				        <button class="function-btn icon-btn" aria-label="Upload Image" type="button">
-				          📤
-				        </button>
-				        <div class="action-label">Upload Image</div>
-				      </div>
-
-					  <!-- <div class="func-action" (click)="pickImagesMobile()">
-        <button class="function-btn icon-btn" aria-label="Upload Image">
-          <img src="assets/upload_img2.png" alt="Upload" class="action-icon" />
-        </button>
-        <div class="action-label">Upload Image</div>
-      </div> -->
-
-				      <div class="func-action">
-				        <button class="function-btn icon-btn" aria-label="Delete Image" type="button">
-				          🗑️
-				        </button>
-				        <div class="action-label">Delete Image</div>
-				      </div>
-				    </div>
-
-				  </div>
+				<!-- Center: Filename Input - Displays Current Selected Image -->
+				<div class="header-section header-center">
+					<input 
+						type="text" 
+						class="filename-input" 
+						[value]="getCurrentSessionImage()?.fileName || 'No image selected'" 
+						readonly
+						placeholder="Filename Here"
+						aria-label="Current image filename"
+						title="Currently selected image in session"
+					/>
 				</div>
 
-				<!-- Session Save Section -->
-				<!-- <div class="session-save-container">
-					<div class="session-save-box">
-						<h3 class="session-save-title">Save Session</h3>
-						<div class="session-save-form">
-							<div class="form-group">
-								<label for="sessionName" class="form-label">Session Name:</label>
-								<input 
-									type="text" 
-									id="sessionName" 
-									class="form-input" 
-									placeholder="Enter session name (optional)"
-									[(ngModel)]="sessionName"
-									[disabled]="isProcessing"
-								/>
-							</div>
-							<div class="button-row">
-								<button 
-									type="button" 
-									class="save-button" 
-									(click)="saveSessionWithImages(sessionName)"
-									[disabled]="imagePaths.length === 0 || isProcessing"
-									aria-label="Save Session">
-									{{ isProcessing ? 'Saving...' : 'Save Session to Cloud' }}
-								</button>
-								<button 
-									type="button" 
-									class="cancel-button" 
-									(click)="resetSessionPristineState()"
-									[disabled]="isProcessing"
-									aria-label="Cancel Session">
-									Cancel
-								</button>
-							</div>
-						</div>
-					</div>
-				</div> -->
-
-				<!-- Back button at the top left corner -->
-				<div class="back-button-container">
-				  <button class="back-btn" type="button" (click)="onBack()">
-				    <img src="assets/back.png" alt="Back" class="back-icon" />
-				  </button>
+				<!-- Right: Finish Session Button -->
+				<div class="header-section header-right">
+					<button class="finish-session-btn" type="button" (click)="finishSession()" aria-label="Finish Session">
+						✓ Finish Session
+					</button>
 				</div>
 			</div>
+
+			<!-- Main Image Viewer Section -->
+			<div class="image-viewer-section">
+				<!-- Previous Button -->
+				<button class="image-nav-btn prev-btn" type="button" (click)="goToPreviousImage()" 
+					[disabled]="currentImageIndex <= 0" aria-label="Previous image">
+					<span class="nav-arrow">‹</span>
+					<span class="nav-label">Back</span>
+				</button>
+
+				<!-- Main Image Container -->
+				<div class="main-image-container">
+					<div class="main-image-wrapper">
+						<img 
+							*ngIf="getCurrentSessionImage() as currentImg"
+							[src]="showWithBoxes && currentImg.withBoxes ? currentImg.withBoxes : currentImg.original"
+							[alt]="currentImg.fileName || 'Current session image'"
+							class="main-image"
+						/>
+						<div *ngIf="!getCurrentSessionImage()" class="main-image-placeholder">
+							<p>No images selected</p>
+						</div>
+					</div>
+					
+					<!-- Floating Action Controls -->
+					<div class="floating-controls">
+						<!-- Process Window Button with Spinner -->
+						<div class="func-action" (click)="openProcessWindow()" title="View process status" aria-label="Process window">
+							<div class="spinner-container-rect" [class.has-processed-images]="processedGlowActive">
+								<svg *ngIf="isProcessing" class="rect-spinner" width="70" height="40">
+									<rect x="2" y="2" width="66" height="36" rx="12" ry="12" class="rect-spinner-path" />
+								</svg>
+								<div class="center-value-rect">{{ photosProcessed }}/{{ photosTaken }}</div>
+								<div class="red-circle" [ngClass]="{ 'green': photosProcessed === photosTaken, 'red': photosProcessed < photosTaken }"></div>
+							</div>
+						</div>
+
+						<button class="control-btn upload-btn" type="button" (click)="fileInput.click()" title="Upload" aria-label="Upload Image">
+							📤
+						</button>
+						<input #fileInput type="file" accept="image/*" (change)="onImageUpload($event)" style="display: none;">
+						<!-- <button class="control-btn zoom-in-btn" type="button" title="Zoom In" aria-label="Zoom In">
+							🔍+
+						</button>
+						<button class="control-btn zoom-out-btn" type="button" title="Zoom Out" aria-label="Zoom Out">
+							🔍−
+						</button> 
+						<button class="control-btn fullscreen-btn" type="button" title="Fullscreen" aria-label="Fullscreen">
+							⛶
+						</button> -->
+						<button class="control-btn download-btn" type="button" (click)="downloadCurrentImage()" title="Download" aria-label="Download Image">
+							↓
+						</button>
+						<button class="control-btn delete-btn" type="button" (click)="deleteCurrentImage()" title="Delete" aria-label="Delete Image">
+							🗑
+						</button>
+					</div>
+				</div>
+
+				<!-- Next Button -->
+				<button class="image-nav-btn next-btn" type="button" (click)="goToNextImage()"
+					[disabled]="currentImageIndex >= (getCurrentSessionImages().length - 1)" aria-label="Next image">
+					<span class="nav-arrow">›</span>
+					<span class="nav-label">Forward</span>
+				</button>
+			</div>
+
+			<!-- Image Counter -->
+			<div class="image-counter">
+				<p>{{ currentImageIndex + 1 }} / {{ getCurrentSessionImages().length }}</p>
+			</div>
+
+			<!-- Gallery Section -->
+			<div class="gallery-section">
+				<!-- Gallery Header with Controls -->
+				<div class="gallery-header-row">
+					<div class="gallery-info">
+						<h3 class="gallery-title">Gallery of images</h3>
+						<span class="gallery-count">{{ getCurrentSessionImages().length }} Images</span>
+					</div>
+					<div class="gallery-controls-group">
+						<!-- View Mode Toggle -->
+						<div class="view-mode-toggle">
+							<button 
+								class="view-btn grid-view-btn" 
+								type="button"
+								[class.active]="galleryViewMode === 'grid'"
+								(click)="setGalleryViewMode('grid')"
+								title="Grid View"
+								aria-label="Grid View"
+							>
+								⊞
+							</button>
+							<button 
+								class="view-btn list-view-btn"
+								type="button"
+								[class.active]="galleryViewMode === 'list'"
+								(click)="setGalleryViewMode('list')"
+								title="List View"
+								aria-label="List View"
+							>
+								☰
+							</button>
+						</div>
+
+						<!-- Sort Dropdown -->
+						<div class="sort-dropdown-wrapper">
+							<select class="sort-dropdown" [(ngModel)]="sessionGallerySort" (change)="applySortToGallery()">
+								<option value="date-newest">Newest First</option>
+								<option value="date-oldest">Oldest First</option>
+								<option value="name-az">Name (A-Z)</option>
+								<option value="name-za">Name (Z-A)</option>
+							</select>
+						</div>
+					</div>
+				</div>
+
+				<!-- Gallery Grid -->
+				<div class="gallery-grid" [ngClass]="'gallery-' + galleryViewMode">
+					<article 
+						*ngFor="let img of getSortedSessionImages(); let i = index"
+						class="gallery-card"
+						[class.active]="i === currentImageIndex"
+						(click)="selectImageFromGallery(i)"
+						[title]="img.fileName"
+					>
+						<div class="gallery-card-image">
+							<img [src]="img.original" [alt]="img.fileName" />
+						</div>
+						<div class="gallery-card-info">
+							<p class="gallery-card-name">{{ img.fileName || 'Image ' + (i + 1) }}</p>
+							<p *ngIf="img.createdAt" class="gallery-card-date">{{ formatDate(img.createdAt) }}</p>
+						</div>
+					</article>
+				</div>
+
+				<!-- View All Button -->
+				<div class="gallery-footer">
+					<button class="view-all-gallery-btn" type="button" (click)="openFullGalleryWindow()" aria-label="View All Gallery">
+						View All Gallery <span class="arrow">›</span>
+					</button>
+				</div>
+			</div>
+
+
+
+		</div>
 		</section>
 
 		<!-- New Section for Map -->
@@ -1665,6 +1711,31 @@
 				</div>
 			</div>
 </ng-container>
+
+		<!-- Process Window Modal -->
+		<div *ngIf="isProcessWindowOpen" class="process-window-backdrop" (click)="closeProcessWindow()">
+			<div class="process-window-modal" (click)="$event.stopPropagation()">
+				<div class="process-window-header">
+					<h2>Process Window</h2>
+				</div>
+				<div class="process-window-content">
+					<div class="process-section-title">Photos</div>
+					<div class="process-info-row">
+						<span class="process-label">Photos Taken</span>
+						<span class="process-value">{{ photosTaken }}</span>
+					</div>
+					<div class="process-info-row">
+						<span class="process-label">Photos Processed</span>
+						<span class="process-value">{{ photosProcessed }}</span>
+					</div>
+					<div class="process-info-row">
+						<span class="process-label">Cracks Detected in Image</span>
+						<span class="process-value">{{ totalBoundingBoxesCreated }}</span>
+					</div>
+				</div>
+			</div>
+		</div>
+
 	</main>
 	</div>
 </section>

@@ -87,6 +87,7 @@ export class DashboardPage implements OnInit {
   requestedTimePlaceholder = 'Date and Time';
   isOfficeAdmin = false;
   currentUserId: string | null = null;
+  userProfile: any = null;
   userProfiles$: Observable<UserProfile[]>;
   activeUserProfiles$: Observable<UserProfile[]> = of([]);
   softDeletedUserProfiles$: Observable<UserProfile[]> = of([]);
@@ -160,11 +161,14 @@ export class DashboardPage implements OnInit {
   isSortOverlayOpen = false;
   sessionSearchTerm = '';
   isSessionFilterOverlayOpen = false;
+  isSessionUserFilterOverlayOpen = false;
   sessionFilters = {
     createdBy: '',
     dateFrom: '',
-    dateTo: ''
+    dateTo: '',
+    userId: ''
   };
+  selectedSessionFilterUser: UserProfile | null = null;
 
   // Gallery image viewer modal state
   showGalleryImageModal = false;
@@ -177,6 +181,7 @@ export class DashboardPage implements OnInit {
   gallerySearchTerm = '';
   isGallerySortOverlayOpen = false;
   isGalleryFilterOverlayOpen = false;
+  isGalleryUserFilterOverlayOpen = false;
   gallerySortType: 'filename-az' | 'filename-za' | 'date-newest' | 'date-oldest' = 'date-newest';
   galleryImageDisplayMode: 'original' | 'withboxes' = 'original';
   galleryFilters = {
@@ -186,6 +191,7 @@ export class DashboardPage implements OnInit {
     dateFrom: '',
     dateTo: ''
   };
+  selectedGalleryFilterUser: UserProfile | null = null;
 
   constructor(private firestore: Firestore, private auth3: Auth3Service, private imageStorage: ImageStorage, private cdr: ChangeDetectorRef) {
     const usersRef = collection(this.firestore, 'users');
@@ -257,7 +263,24 @@ export class DashboardPage implements OnInit {
   }
 
   ngOnInit() {
+    // Load user profile from session storage first
+    this.loadUserProfileFromSession();
+
+    // If session profile not available, fetch from auth service
+    if (!this.userProfile) {
+      this.auth3.getUserProfile().then(profile => {
+        this.userProfile = profile;
+        console.log('[DashboardPage] User profile loaded from auth service:', this.userProfile);
+        // Save to session storage for next load
+        this.saveUserProfileToSession(this.userProfile);
+      }).catch(e => {
+        this.userProfile = null;
+        console.error('[DashboardPage] Error loading user profile:', e);
+      });
+    }
+
     this.currentUserId = this.auth3.getCurrentUser()?.uid ?? null;
+    console.log('[DashboardPage] Current User ID:', this.currentUserId);
     this.loadCurrentUserOfficeMarkers();
   }
 
@@ -268,6 +291,42 @@ export class DashboardPage implements OnInit {
     } catch (error) {
       console.warn('[DashboardPage] Failed to check admin status:', error);
       return false;
+    }
+  }
+
+  /**
+   * Load user profile from session storage
+   */
+  loadUserProfileFromSession(): void {
+    try {
+      const profileData = sessionStorage.getItem('userProfile');
+      const userId = sessionStorage.getItem('userId');
+      
+      if (profileData && userId) {
+        this.userProfile = JSON.parse(profileData);
+        this.currentUserId = userId;
+        console.log('[DashboardPage] User profile loaded from session storage:', {
+          userProfile: this.userProfile,
+          userId: this.currentUserId
+        });
+      }
+    } catch (e) {
+      console.warn('[DashboardPage] Failed to load user profile from session storage:', e);
+      this.userProfile = null;
+      this.currentUserId = null;
+    }
+  }
+
+  /**
+   * Save user profile to session storage
+   * @param profile User profile object
+   */
+  saveUserProfileToSession(profile: any): void {
+    try {
+      sessionStorage.setItem('userProfile', JSON.stringify(profile));
+      console.log('[DashboardPage] User profile saved to session storage:', profile);
+    } catch (e) {
+      console.warn('[DashboardPage] Failed to save user profile to session storage:', e);
     }
   }
 
@@ -744,8 +803,10 @@ export class DashboardPage implements OnInit {
     this.sessionFilters = {
       createdBy: '',
       dateFrom: '',
-      dateTo: ''
+      dateTo: '',
+      userId: ''
     };
+    this.selectedSessionFilterUser = null;
     this.sessionSearchTerm = '';
   }
 
@@ -761,6 +822,50 @@ export class DashboardPage implements OnInit {
     this.currentSort = sortType;
   }
 
+  /**
+   * Open session user filter overlay
+   */
+  openSessionUserFilterOverlay(): void {
+    this.isSessionUserFilterOverlayOpen = true;
+  }
+
+  /**
+   * Close session user filter overlay
+   */
+  closeSessionUserFilterOverlay(): void {
+    this.isSessionUserFilterOverlayOpen = false;
+  }
+
+  /**
+   * Select a user to filter sessions by
+   */
+  selectSessionFilterUser(user: UserProfile): void {
+    this.selectedSessionFilterUser = user;
+    this.sessionFilters.userId = user.id || '';
+    this.closeSessionUserFilterOverlay();
+  }
+
+  /**
+   * Clear the session user filter
+   */
+  clearSessionUserFilter(): void {
+    this.selectedSessionFilterUser = null;
+    this.sessionFilters.userId = '';
+  }
+
+  /**
+   * Get selected user filter label for button
+   */
+  getSessionUserFilterLabel(): string {
+    if (!this.selectedSessionFilterUser) {
+      return 'Filter by User';
+    }
+    const firstName = this.selectedSessionFilterUser.firstName || '';
+    const lastName = this.selectedSessionFilterUser.lastName || '';
+    const name = `${firstName} ${lastName}`.trim();
+    return name || 'User';
+  }
+
   getFilteredAndSearchedSessions(sessions: SessionImage[]): SessionImage[] {
     return sessions.filter((session) => {
       // Search by name or created by
@@ -771,6 +876,10 @@ export class DashboardPage implements OnInit {
       // Filter by creator
       const createdByMatch = !this.sessionFilters.createdBy ||
         session.createdBy?.toLowerCase().includes(this.sessionFilters.createdBy.toLowerCase());
+
+      // Filter by userId
+      const userIdMatch = !this.sessionFilters.userId ||
+        (session.userId && session.userId.includes(this.sessionFilters.userId));
 
       // Filter by date range
       let dateMatch = true;
@@ -790,7 +899,7 @@ export class DashboardPage implements OnInit {
         }
       }
 
-      return searchMatch && createdByMatch && dateMatch;
+      return searchMatch && createdByMatch && userIdMatch && dateMatch;
     });
   }
 
@@ -1409,6 +1518,50 @@ export class DashboardPage implements OnInit {
       dateFrom: '',
       dateTo: ''
     };
+  }
+
+  /**
+   * Open gallery user filter overlay
+   */
+  openGalleryUserFilterOverlay(): void {
+    this.isGalleryUserFilterOverlayOpen = true;
+  }
+
+  /**
+   * Close gallery user filter overlay
+   */
+  closeGalleryUserFilterOverlay(): void {
+    this.isGalleryUserFilterOverlayOpen = false;
+  }
+
+  /**
+   * Select a user to filter gallery by
+   */
+  selectGalleryFilterUser(user: UserProfile): void {
+    this.selectedGalleryFilterUser = user;
+    this.galleryFilters.userId = user.id || '';
+    this.closeGalleryUserFilterOverlay();
+  }
+
+  /**
+   * Clear the user filter
+   */
+  clearGalleryUserFilter(): void {
+    this.selectedGalleryFilterUser = null;
+    this.galleryFilters.userId = '';
+  }
+
+  /**
+   * Get selected user filter label for button
+   */
+  getGalleryUserFilterLabel(): string {
+    if (!this.selectedGalleryFilterUser) {
+      return 'Filter by User';
+    }
+    const firstName = this.selectedGalleryFilterUser.firstName || '';
+    const lastName = this.selectedGalleryFilterUser.lastName || '';
+    const name = `${firstName} ${lastName}`.trim();
+    return name || 'User';
   }
 
   /**

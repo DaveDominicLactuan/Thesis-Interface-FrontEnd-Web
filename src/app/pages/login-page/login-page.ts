@@ -13,8 +13,53 @@ export class LoginPage {
   password = '';
   error = '';
   passwordVisible = false;
+  isLoggedIn = false;
 
   constructor(private router: Router, private auth3: Auth3Service) {}
+
+  /**
+   * Save user session to session storage
+   * @param userData User profile data to save
+   */
+  saveUserSession(userData: any): void {
+    try {
+      sessionStorage.setItem('userData', JSON.stringify(userData));
+      sessionStorage.setItem('isLoggedIn', 'true');
+      this.isLoggedIn = true;
+      console.log('[LoginPage] User session saved to sessionStorage', userData);
+    } catch (e) {
+      console.warn('[LoginPage] Failed to save session storage', e);
+    }
+  }
+
+  /**
+   * Save user profile to session storage
+   * @param userProfile User profile object
+   * @param userId User ID
+   */
+  saveUserProfile(userProfile: any, userId: string): void {
+    try {
+      sessionStorage.setItem('userProfile', JSON.stringify(userProfile));
+      sessionStorage.setItem('userId', userId);
+      console.log('[LoginPage] User profile saved to sessionStorage', { userProfile, userId });
+    } catch (e) {
+      console.warn('[LoginPage] Failed to save user profile to session storage', e);
+    }
+  }
+
+  /**
+   * Clear user session from session storage
+   */
+  clearUserSession(): void {
+    try {
+      sessionStorage.removeItem('userData');
+      sessionStorage.removeItem('isLoggedIn');
+      this.isLoggedIn = false;
+      console.log('[LoginPage] User session cleared from sessionStorage');
+    } catch (e) {
+      console.warn('[LoginPage] Failed to clear session storage', e);
+    }
+  }
 
   togglePasswordVisibility() {
     this.passwordVisible = !this.passwordVisible;
@@ -57,6 +102,21 @@ export class LoginPage {
         const isAdmin = profile['isAdmin'] || false;
 
         const userData = { username, userRole, firstName, lastName, engineeringID, email, userID, isAdmin };
+        
+        // Save to session storage - complete user data
+        this.saveUserSession(userData);
+        
+        // Save user profile and userId separately for dashboard access
+        this.saveUserProfile(profile, userID);
+        
+        console.log('[LoginPage] DEBUG - Full user profile saved:', {
+          userProfile: profile,
+          userId: userID,
+          userData: userData,
+          isAdmin: isAdmin
+        });
+
+        // Also save to localStorage for persistence across sessions
         try {
           localStorage.setItem('userData', JSON.stringify(userData));
         } catch {}
@@ -65,11 +125,12 @@ export class LoginPage {
           localStorage.setItem('isLoggedIn', 'true');
         } catch {}
 
+        // Auto-navigate based on user role
         if (isAdmin) {
-          console.log('[LoginPage] Navigating to Dashboard');
+          console.log('[LoginPage] Admin user logged in. Navigating to Dashboard');
           this.router.navigateByUrl('/Dashboard', { replaceUrl: true });
         } else {
-          console.log('[LoginPage] Navigating to UserDashboard');
+          console.log('[LoginPage] Regular user logged in. Navigating to UserDashboard');
           this.router.navigateByUrl('/UserDashboard', { replaceUrl: true });
         }
       } catch (e) {
@@ -78,6 +139,7 @@ export class LoginPage {
     } catch (err: any) {
       this.error = err?.message || 'Login failed';
       console.error('[LoginPage] login failed', err);
+      this.clearUserSession();
     }
   }
 }

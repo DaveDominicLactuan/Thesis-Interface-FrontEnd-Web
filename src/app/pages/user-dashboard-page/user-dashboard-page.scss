@@ -1961,9 +1961,9 @@
 	border: 2px solid #ccc;
 	border-radius: 12px;
 	background-color: transparent;
-	min-width: 64px;
+	min-width: 50px;
 	position: relative;
-	height: 48px;
+	height: 25px;
 }
 
 .spinner-container-rect.has-processed-images {
@@ -2021,12 +2021,12 @@
 }
 
 .red-circle {
-	width: 12px;
-	height: 12px;
+	width: 22px;
+	height: 22px;
 	border-radius: 50%;
 	position: absolute;
-	bottom: 2px;
-	right: 2px;
+	bottom: 17px;
+	left: 50px;
 	z-index: 3;
 
 	&.red {
@@ -4953,5 +4953,494 @@
 		opacity: 1;
 		transform: translateY(0);
 	}
+}
+
+// ==================== Session Editor Layout (Design 2) ====================
+
+.session-editor-layout {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	width: 100%;
+	overflow: hidden;
+	background: #ffffff;
+}
+
+// Header with Finish Button
+.session-editor-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 16px 24px;
+	border-bottom: 1px solid #e0e0e0;
+	background: #fafafa;
+	gap: 20px;
+}
+
+.header-section {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.header-left {
+	flex: 0 0 auto;
+}
+
+.header-center {
+	flex: 1 1 auto;
+	justify-content: center;
+}
+
+.header-right {
+	flex: 0 0 auto;
+}
+
+.filename-input {
+	padding: 10px 16px;
+	border: 2px solid #e0e0e0;
+	border-radius: 8px;
+	font-size: 16px;
+	color: #333;
+	text-align: center;
+	max-width: 400px;
+	width: 100%;
+	transition: border-color 0.2s ease;
+	font-weight: 500;
+}
+
+.filename-input::placeholder {
+	color: #999;
+}
+
+.filename-input:focus {
+	outline: none;
+	border-color: #f09819;
+}
+
+.session-editor-title {
+	margin: 0;
+	font-size: 24px;
+	font-weight: 600;
+	color: #333;
+}
+
+.finish-session-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 20px;
+	background: #4CAF50;
+	color: white;
+	border: none;
+	border-radius: 20px;
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.2s ease;
+
+	&:hover {
+		background: #45a049;
+	}
+
+	&:active {
+		transform: scale(0.98);
+	}
+}
+
+// Main Image Viewer Section
+.image-viewer-section {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 20px;
+	padding: 30px;
+	flex: 1;
+	overflow: hidden;
+	background: #f5f5f5;
+}
+
+// Navigation Buttons
+.image-nav-btn {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	width: 80px;
+	height: 120px;
+	background: white;
+	border: 2px solid #e0e0e0;
+	border-radius: 12px;
+	cursor: pointer;
+	transition: all 0.3s ease;
+	font-size: 28px;
+	color: #666;
+
+	&:hover:not(:disabled) {
+		border-color: #f09819;
+		color: #f09819;
+		box-shadow: 0 4px 12px rgba(240, 152, 25, 0.2);
+	}
+
+	&:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+
+	.nav-arrow {
+		font-size: 32px;
+		line-height: 1;
+	}
+
+	.nav-label {
+		font-size: 12px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.5px;
+	}
+}
+
+// Main Image Container
+.main-image-container {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+	position: relative;
+	background: white;
+	border-radius: 12px;
+	overflow: hidden;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+	max-width: 600px;
+	margin: 0 auto;
+}
+
+.main-image-wrapper {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	position: relative;
+	overflow: hidden;
+}
+
+.main-image {
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+	display: block;
+}
+
+.main-image-placeholder {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	color: #999;
+	font-size: 18px;
+}
+
+// Floating Controls
+.floating-controls {
+	display: flex;
+	gap: 12px;
+	position: absolute;
+	bottom: 20px;
+	left: 50%;
+	transform: translateX(-50%);
+	background: rgba(255, 255, 255, 0.95);
+	padding: 12px 16px;
+	border-radius: 32px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+	backdrop-filter: blur(10px);
+	z-index: 10;
+}
+
+.control-btn {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	border: none;
+	border-radius: 50%;
+	background: #f5f5f5;
+	cursor: pointer;
+	font-size: 18px;
+	transition: all 0.2s ease;
+
+	&:hover {
+		background: #e0e0e0;
+		transform: scale(1.1);
+	}
+
+	&:active {
+		transform: scale(0.95);
+	}
+
+	&.delete-btn {
+		background: #ffebee;
+		font-size: 16px;
+
+		&:hover {
+			background: #ffcdd2;
+		}
+	}
+
+	&.download-btn {
+		background: #e3f2fd;
+		font-size: 16px;
+
+		&:hover {
+			background: #bbdefb;
+		}
+	}
+}
+
+// Image Counter
+.image-counter {
+	text-align: center;
+	padding: 12px 0;
+	font-size: 14px;
+	color: #666;
+	font-weight: 500;
+}
+
+// Gallery Section
+.gallery-section {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 24px;
+	border-top: 1px solid #e0e0e0;
+	background: #fafafa;
+	max-height: 350px;
+	overflow-y: auto;
+}
+
+// Gallery Header Row
+.gallery-header-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 16px;
+}
+
+.gallery-info {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+}
+
+.gallery-title {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 600;
+	color: #333;
+}
+
+.gallery-count {
+	font-size: 12px;
+	color: #999;
+	font-weight: 500;
+}
+
+// Gallery Controls Group
+.gallery-controls-group {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+}
+
+// View Mode Toggle
+.view-mode-toggle {
+	display: flex;
+	gap: 4px;
+	background: white;
+	border: 1px solid #e0e0e0;
+	border-radius: 8px;
+	padding: 4px;
+}
+
+.view-btn {
+	width: 32px;
+	height: 32px;
+	border: none;
+	background: transparent;
+	cursor: pointer;
+	border-radius: 6px;
+	font-size: 16px;
+	transition: all 0.2s ease;
+	color: #999;
+
+	&:hover {
+		color: #f09819;
+		background: #fff3e0;
+	}
+
+	&.active {
+		color: white;
+		background: #f09819;
+	}
+}
+
+// Sort Dropdown
+.sort-dropdown-wrapper {
+	position: relative;
+}
+
+.sort-dropdown {
+	padding: 8px 12px;
+	border: 1px solid #e0e0e0;
+	border-radius: 8px;
+	background: white;
+	font-size: 12px;
+	cursor: pointer;
+	transition: all 0.2s ease;
+
+	&:hover {
+		border-color: #f09819;
+	}
+
+	&:focus {
+		outline: none;
+		border-color: #f09819;
+		box-shadow: 0 0 0 3px rgba(240, 152, 25, 0.1);
+	}
+}
+
+// Gallery Grid
+.gallery-grid {
+	display: grid;
+	gap: 12px;
+	overflow-y: auto;
+	max-height: 200px;
+
+	&.gallery-grid {
+		grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+	}
+
+	&.gallery-list {
+		grid-template-columns: 1fr;
+		grid-auto-rows: 80px;
+	}
+}
+
+.gallery-card {
+	position: relative;
+	border-radius: 8px;
+	overflow: hidden;
+	cursor: pointer;
+	transition: all 0.2s ease;
+	border: 2px solid transparent;
+	background: white;
+
+	&:hover {
+		border-color: #f09819;
+		transform: scale(1.02);
+	}
+
+	&.active {
+		border-color: #f09819;
+		box-shadow: 0 0 0 2px #f09819;
+	}
+}
+
+.gallery-card-image {
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: #f5f5f5;
+
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+}
+
+.gallery-card-info {
+	display: none;
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	right: 0;
+	background: rgba(0, 0, 0, 0.7);
+	color: white;
+	padding: 8px;
+	font-size: 11px;
+
+	.gallery-list & {
+		display: block;
+		position: static;
+		background: transparent;
+		color: #333;
+	}
+}
+
+.gallery-card-name {
+	margin: 0;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gallery-card-date {
+	margin: 4px 0 0 0;
+	font-size: 10px;
+	color: #999;
+}
+
+// Gallery Footer
+.gallery-footer {
+	text-align: right;
+	padding: 12px 0 0 0;
+	border-top: 1px solid #e0e0e0;
+}
+
+.view-all-gallery-btn {
+	background: none;
+	border: none;
+	color: #f09819;
+	cursor: pointer;
+	font-size: 14px;
+	font-weight: 600;
+	transition: all 0.2s ease;
+
+	.arrow {
+		margin-left: 4px;
+	}
+
+	&:hover {
+		color: #ff9800;
+	}
+}
+
+// Image Display Toggle
+.image-display-toggle {
+	display: flex;
+	justify-content: center;
+	padding: 12px;
+	background: white;
+	border-top: 1px solid #e0e0e0;
+}
+
+.toggle-label {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	font-size: 14px;
+	color: #666;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.header-left .toggle-label span {
+	font-size: 13px;
+	color: #555;
 }
 

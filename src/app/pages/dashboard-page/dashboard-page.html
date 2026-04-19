@@ -13,6 +13,16 @@
 	<div class="layout">
 		<aside class="sidebar">
 			<div class="sidebar__group">
+				<div class="sidebar-profile">
+					<div class="sidebar-profile__avatar" aria-hidden="true"></div>
+					<div class="sidebar-profile__meta">
+						<h3>{{ userProfile?.firstName }} {{ userProfile?.lastName }}</h3>
+						<p>Administrator</p>
+					</div>
+				</div>
+
+				<div class="sidebar__divider"></div>
+
 				<h2>Accounts</h2>
 				<button class="side-link" [class.is-active]="activePanel === 'accounts'" (click)="setPanel('accounts')">
 					<img class="side-link__icon" src="/Icon/accountsIcon.png" alt="" aria-hidden="true" />
@@ -456,6 +466,20 @@
 							</svg>
 							Sort: Most Recent
 						</button>
+						<button 
+							class="sessions-user-filter-btn" 
+							(click)="openSessionUserFilterOverlay()" 
+							type="button" 
+							title="Filter by user"
+							aria-label="Filter by user"
+							[class.is-active]="selectedSessionFilterUser !== null"
+						>
+							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" stroke="currentColor" stroke-width="1.5" fill="currentColor"/>
+							</svg>
+							{{ getSessionUserFilterLabel() }}
+							<span *ngIf="selectedSessionFilterUser !== null" class="filter-clear-badge" (click)="clearSessionUserFilter(); $event.stopPropagation()">✕</span>
+						</button>
 					</div>
 				</div>
 
@@ -529,6 +553,47 @@
 						<div class="session-filter-actions">
 							<button class="filter-btn-reset" type="button" (click)="resetSessionFilters()">Reset</button>
 							<button class="filter-btn-apply" type="button" (click)="closeSessionFilterOverlay()">Apply</button>
+						</div>
+					</div>
+				</div>
+
+				<!-- Session User Filter Overlay -->
+				<div *ngIf="isSessionUserFilterOverlayOpen" class="session-user-filter-overlay" (click)="closeSessionUserFilterOverlay()" role="dialog" aria-label="Filter sessions by user">
+					<div class="session-user-filter-modal" (click)="$event.stopPropagation()">
+						<div class="session-user-filter-header">
+							<h3>Filter by User</h3>
+							<button class="close-session-user-filter-btn" (click)="closeSessionUserFilterOverlay()" type="button">✕</button>
+						</div>
+						<div class="session-user-filter-content">
+							<p class="user-filter-intro" *ngIf="selectedSessionFilterUser">
+								Currently filtering by: <strong>{{ getSessionUserFilterLabel() }}</strong>
+							</p>
+							<p class="user-filter-intro" *ngIf="!selectedSessionFilterUser">
+								Select a user to filter sessions:
+							</p>
+							<div class="user-list">
+								<button 
+									class="user-list-item" 
+									*ngFor="let user of activeUserProfiles$ | async"
+									(click)="selectSessionFilterUser(user)"
+									type="button"
+									[class.is-selected]="selectedSessionFilterUser?.id === user.id"
+								>
+									<div class="user-item-avatar"></div>
+									<div class="user-item-info">
+										<h4>{{ user.firstName }} {{ user.lastName }}</h4>
+										<p>{{ user.email }}</p>
+										<p class="user-item-id">ID: {{ user.id }}</p>
+									</div>
+									<span class="user-item-check" *ngIf="selectedSessionFilterUser?.id === user.id">✓</span>
+								</button>
+								<p class="no-users-message" *ngIf="!(activeUserProfiles$ | async)?.length">
+									No users available
+								</p>
+							</div>
+						</div>
+						<div class="session-user-filter-actions">
+							<button class="session-user-filter-btn-close" type="button" (click)="closeSessionUserFilterOverlay()">Close</button>
 						</div>
 					</div>
 				</div>
@@ -633,6 +698,20 @@
 							</svg>
 							Sort: Most Recent
 						</button>
+						<button 
+							class="gallery-user-filter-btn" 
+							(click)="openGalleryUserFilterOverlay()" 
+							type="button" 
+							title="Filter by user"
+							aria-label="Filter by user"
+							[class.is-active]="selectedGalleryFilterUser !== null"
+						>
+							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" stroke="currentColor" stroke-width="1.5" fill="currentColor"/>
+							</svg>
+							{{ getGalleryUserFilterLabel() }}
+							<span *ngIf="selectedGalleryFilterUser !== null" class="filter-clear-badge" (click)="clearGalleryUserFilter(); $event.stopPropagation()">✕</span>
+						</button>
 					</div>
 				</div>
 
@@ -726,6 +805,47 @@
 						<div class="gallery-filter-actions">
 							<button class="gallery-filter-btn-reset" type="button" (click)="resetGalleryFilters()">Reset</button>
 							<button class="gallery-filter-btn-apply" type="button" (click)="closeGalleryFilterOverlay()">Apply</button>
+						</div>
+					</div>
+				</div>
+
+				<!-- User Filter Overlay for Gallery -->
+				<div *ngIf="isGalleryUserFilterOverlayOpen" class="gallery-user-filter-overlay" (click)="closeGalleryUserFilterOverlay()" role="dialog" aria-label="Filter gallery by user">
+					<div class="gallery-user-filter-modal" (click)="$event.stopPropagation()">
+						<div class="gallery-user-filter-header">
+							<h3>Filter by User</h3>
+							<button class="close-gallery-user-filter-btn" (click)="closeGalleryUserFilterOverlay()" type="button">✕</button>
+						</div>
+						<div class="gallery-user-filter-content">
+							<p class="user-filter-intro" *ngIf="selectedGalleryFilterUser">
+								Currently filtering by: <strong>{{ getGalleryUserFilterLabel() }}</strong>
+							</p>
+							<p class="user-filter-intro" *ngIf="!selectedGalleryFilterUser">
+								Select a user to filter gallery images:
+							</p>
+							<div class="user-list">
+								<button 
+									class="user-list-item" 
+									*ngFor="let user of activeUserProfiles$ | async"
+									(click)="selectGalleryFilterUser(user)"
+									type="button"
+									[class.is-selected]="selectedGalleryFilterUser?.id === user.id"
+								>
+									<div class="user-item-avatar"></div>
+									<div class="user-item-info">
+										<h4>{{ user.firstName }} {{ user.lastName }}</h4>
+										<p>{{ user.email }}</p>
+										<p class="user-item-id">ID: {{ user.id }}</p>
+									</div>
+									<span class="user-item-check" *ngIf="selectedGalleryFilterUser?.id === user.id">✓</span>
+								</button>
+								<p class="no-users-message" *ngIf="!(activeUserProfiles$ | async)?.length">
+									No users available
+								</p>
+							</div>
+						</div>
+						<div class="gallery-user-filter-actions">
+							<button class="gallery-user-filter-btn-close" type="button" (click)="closeGalleryUserFilterOverlay()">Close</button>
 						</div>
 					</div>
 				</div>

@@ -303,6 +303,13 @@ export class UserDashboardPage {
   selectedSessionId: string | null = null;
   sessionIsPristine: boolean = true; // Tracks if current session has had images added during this visit
   imagesUploadedThisSession: number = 0; // Track number of images uploaded during this page visit
+  
+  // Session Editor State (Design 2 - Editing View)
+  currentImageIndex: number = 0; // Track current image index in session
+  galleryViewMode: 'grid' | 'list' = 'grid'; // Gallery view mode
+  sessionGallerySort: 'date-newest' | 'date-oldest' | 'name-az' | 'name-za' = 'date-newest'; // Gallery sort option
+  sessionEditorImages: Array<{ original: string; withBoxes?: string; fileName?: string; createdAt?: any }> = []; // Working copy of images for editing
+  
   // Process Window state
   private backButtonSub: any; // hardware back handler
 
@@ -742,35 +749,9 @@ export class UserDashboardPage {
   private crackDetectionService?: any;
 
   constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service, private imageStorage: ImageStorage, private cdr: ChangeDetectorRef) {
-    const usersRef = collection(this.firestore, 'users');
-    this.userProfiles$ = (collectionData(usersRef, { idField: 'id' }) as Observable<UserProfile[]>).pipe(
-      tap({
-        next: (users) => {
-          console.log('[DashboardPage] users collection loaded:', users);
-          if (!users.length) {
-            console.warn('[DashboardPage] users collection is empty.');
-          }
-        },
-        error: (err) => {
-          console.error('[DashboardPage] users collection load failed:', err);
-        }
-      })
-    );
-
-    const pendingRef = collection(this.firestore, 'pendingAccounts');
-    this.pendingAccounts$ = (collectionData(pendingRef, { idField: 'id' }) as Observable<PendingAccount[]>).pipe(
-      tap({
-        next: (pending) => {
-          console.log('[DashboardPage] pendingAccounts collection loaded:', pending);
-          if (!pending.length) {
-            console.warn('[DashboardPage] pendingAccounts collection is empty.');
-          }
-        },
-        error: (err) => {
-          console.error('[DashboardPage] pendingAccounts collection load failed:', err);
-        }
-      })
-    );
+    // Initialize observables as empty - user-dashboard doesn't need to fetch global users/pendingAccounts
+    this.userProfiles$ = of([]);
+    this.pendingAccounts$ = of([]);
 
     // Session images observable from BehaviorSubject
     this.sessionImages$ = this.sessionImages.asObservable().pipe(
@@ -812,42 +793,96 @@ export class UserDashboardPage {
   }
 
   async ngOnInit() {
-    try {
-      this.userProfile = await this.auth3.getUserProfile();
-      console.log('[DashboardPage] User profile loaded:', this.userProfile);
-    } catch (e) {
-      this.userProfile = null;
-      console.error(' Error [DashboardPage] User profile loaded:', this.userProfile);
+    // Load user profile from session storage first
+    await this.loadUserProfileFromSession();
+
+    // If session profile not available, fetch from auth service
+    if (!this.userProfile) {
+      try {
+        this.userProfile = await this.auth3.getUserProfile();
+        console.log('[UserDashboardPage] User profile loaded from auth service:', this.userProfile);
+        // Save to session storage for next load
+        this.saveUserProfileToSession(this.userProfile);
+      } catch (e) {
+        this.userProfile = null;
+        console.error('[UserDashboardPage] Error loading user profile:', e);
+      }
     }
 
     const currentUser = this.auth3.getCurrentUser();
-    if (!currentUser) return;
+    if (!currentUser) {
+      console.error('[UserDashboardPage] No authenticated user found');
+      return;
+    }
 
     // Store current user ID for session image filtering
     this.currentUserId = currentUser.uid;
-    console.log('[DashboardPage] Current User Profile:', this.userProfile);
-    console.log('[DashboardPage] Current User ID:', this.currentUserId);
+    console.log('[UserDashboardPage] Current User Profile:', this.userProfile);
+    console.log('[UserDashboardPage] Current User ID:', this.currentUserId);
 
     // Set up user-scoped images observable from user's subcollection
     const imagesRef = collection(this.firestore, 'users', currentUser.uid, 'images');
     this.sessionAssets$ = (collectionData(imagesRef, { idField: 'id' }) as Observable<SessionImageAsset[]>).pipe(
       tap({
         next: (assets) => {
-          console.log('[DashboardPage] user images collection loaded:', assets);
+          console.log('[UserDashboardPage] user images collection loaded:', assets);
           if (!assets.length) {
-            console.warn('[DashboardPage] user images collection is empty.');
+            console.warn('[UserDashboardPage] user images collection is empty.');
           }
         },
         error: (err) => {
-          console.error('[DashboardPage] user images collection load failed:', err);
+          console.error('[UserDashboardPage] user images collection load failed:', err);
         }
       })
     );
 
+    // Initialize office markers, chats, and sessions
     this.loadCurrentUserOfficeMarkers(currentUser.uid);
     this.loadUserChats(currentUser.uid);
+    
+    // Load sessions for the current user
     await this.loadSessions();
+    
+    // Load all session images for the current user
+    await this.loadAllSessionImagesWithS3();
+    
     this.logCurrentUserInfo();
+  }
+
+  /**
+   * Load user profile from session storage
+   */
+  async loadUserProfileFromSession(): Promise<void> {
+    try {
+      const profileData = sessionStorage.getItem('userProfile');
+      const userId = sessionStorage.getItem('userId');
+      
+      if (profileData && userId) {
+        this.userProfile = JSON.parse(profileData);
+        this.currentUserId = userId;
+        console.log('[UserDashboardPage] User profile loaded from session storage:', {
+          userProfile: this.userProfile,
+          userId: this.currentUserId
+        });
+      }
+    } catch (e) {
+      console.warn('[UserDashboardPage] Failed to load user profile from session storage:', e);
+      this.userProfile = null;
+      this.currentUserId = null;
+    }
+  }
+
+  /**
+   * Save user profile to session storage
+   * @param profile User profile object
+   */
+  saveUserProfileToSession(profile: any): void {
+    try {
+      sessionStorage.setItem('userProfile', JSON.stringify(profile));
+      console.log('[UserDashboardPage] User profile saved to session storage:', profile);
+    } catch (e) {
+      console.warn('[UserDashboardPage] Failed to save user profile to session storage:', e);
+    }
   }
 
   /**
@@ -1124,23 +1159,38 @@ export class UserDashboardPage {
 
   private loadUserChats(currentUid?: string) {
     const uid = currentUid || this.auth3.getCurrentUser()?.uid || null;
-    if (!uid) return;
+    if (!uid) {
+      console.warn('[UserDashboardPage] Cannot load chats - no user ID available');
+      return;
+    }
 
     try { this.chatsSub?.unsubscribe(); } catch {}
 
-    this.chatsSub = this.chatService.getUserChats(uid).subscribe((rawChats) => {
-      this.hydrateChatsForDisplay(rawChats || [], uid)
-        .then((hydratedChats) => {
-          this.chats = hydratedChats;
-        })
-        .catch((error) => {
-          console.warn('[DashboardPage] failed to hydrate chat previews:', error);
-          this.chats = (rawChats || []).map((chat) => ({
-            ...chat,
-            name: chat.name || chat.chatId,
-          }));
-        });
-    });
+    this.chatsSub = this.chatService.getUserChats(uid).subscribe(
+      (rawChats) => {
+        console.log('[UserDashboardPage] User chats loaded:', rawChats);
+        
+        this.hydrateChatsForDisplay(rawChats || [], uid)
+          .then((hydratedChats) => {
+            this.chats = hydratedChats;
+            console.log('[UserDashboardPage] Chats hydrated successfully:', this.chats);
+            this.cdr.markForCheck();
+          })
+          .catch((error) => {
+            console.warn('[UserDashboardPage] Failed to hydrate chat previews:', error);
+            this.chats = (rawChats || []).map((chat) => ({
+              ...chat,
+              name: chat.name || chat.chatId,
+            }));
+            this.cdr.markForCheck();
+          });
+      },
+      (error) => {
+        console.error('[UserDashboardPage] Error loading user chats:', error);
+        this.chats = [];
+        this.cdr.markForCheck();
+      }
+    );
   }
 
   async openChatFromList(chat: Chat) {
@@ -1699,16 +1749,45 @@ export class UserDashboardPage {
       const fileList: FileList = event.target.files;
       if (!fileList || fileList.length === 0) return;
 
+      const filesToProcess: { file: File; name: string }[] = [];
+
       for (let i = 0; i < fileList.length; i++) {
         const file = fileList[i];
         if (file.type.startsWith('image/')) {
-          const reader = new FileReader();
-          reader.onload = async (e: any) => {
-            const dataUrl = e.target.result as string;
-            await this.processDataUrl(dataUrl, file.name);
-          };
-          reader.readAsDataURL(file);
+          filesToProcess.push({ file, name: file.name });
         }
+      }
+
+      // Process files sequentially and add them to sessionEditorImages
+      for (const { file, name } of filesToProcess) {
+        const reader = new FileReader();
+        reader.onload = async (e: any) => {
+          const dataUrl = e.target.result as string;
+          
+          // Add to sessionEditorImages with filename
+          this.sessionEditorImages.push({
+            original: dataUrl,
+            withBoxes: dataUrl,
+            fileName: name,
+            createdAt: new Date()
+          });
+
+          // Process for inference and storage
+          await this.processDataUrl(dataUrl, name);
+
+          // Update counters after first image is processed
+          if (this.sessionEditorImages.length === 1) {
+            this.currentImageIndex = 0;
+          }
+          
+          // Update photosTaken to match total images
+          this.photosTaken = this.sessionEditorImages.length;
+          this.sessionIsPristine = false;
+          
+          console.log(`[UserDashboardPage] Processed: ${name}, Total: ${this.sessionEditorImages.length}`);
+          this.cdr.markForCheck();
+        };
+        reader.readAsDataURL(file);
       }
     } catch (e) {
       console.warn('[UserDashboardPage] onFileSelected failed', e);
@@ -1722,6 +1801,18 @@ export class UserDashboardPage {
     console.log(`🖼️ [UploadImagePage] Current image name is: ${filename}`);
     // Update UI
     this.imagePreview = dataUrl;
+    // Add to sessionEditorImages if not already added (when called from processDataUrl directly)
+    if (!this.sessionIsPristine) {
+      const exists = this.sessionEditorImages.some(img => img.original === dataUrl);
+      if (!exists) {
+        this.sessionEditorImages.push({
+          original: dataUrl,
+          withBoxes: dataUrl,
+          fileName: filename,
+          createdAt: new Date()
+        });
+      }
+    }
     //prepend to captured images for thumbnail scroller
     this.capturedImages.unshift(dataUrl);
     // detect center thumbnail after UI update
@@ -1760,7 +1851,7 @@ export class UserDashboardPage {
             prediction = await this.crackDetectionService.runInference(tensor);
             inferenceSucceeded = !!prediction;
           } else {
-            console.warn('[UserDashboardPage] CrackDetectionService not available');
+            // CrackDetectionService not available - proceed without inference
             inferenceCalled = false; // Mark as not called if service is unavailable
           }
         } catch (infErr) {
@@ -1774,17 +1865,21 @@ export class UserDashboardPage {
       const safeOriginal = await this.shrinkDataUrlToBytes(dataUrl, maxBytes, 4000);
       const timestamp = new Date().toISOString();
       const generatedFilename = this.buildSessionFilename(!!prediction, timestamp, filename);
+      
+      // Build entry object - only include non-undefined fields to avoid Firebase errors
       const entry: StoredImage = {
         original: safeOriginal,
         timestamp,
         filename: generatedFilename,
-        fileImageName: filename || undefined,
-        prediction: prediction || undefined,
         hasPrediction: !!prediction,
-        statusMessage: prediction ? 'Prediction succeeded' : (inferenceCalled ? 'Prediction failed' : 'No prediction'),
-        userId: userId,
-        sessionId: this.selectedSessionId || undefined
+        statusMessage: prediction ? 'Prediction succeeded' : (inferenceCalled ? 'Prediction failed' : 'No prediction')
       };
+      
+      // Only add optional fields if they have values
+      if (filename) entry.fileImageName = filename;
+      if (prediction) entry.prediction = prediction;
+      if (userId) entry.userId = userId;
+      if (this.selectedSessionId) entry.sessionId = this.selectedSessionId;
 
       // If the model returned bounding boxes, create a "withBoxes" image and attach boxes
       try {
@@ -2368,6 +2463,37 @@ export class UserDashboardPage {
   }
 
   /**
+   * Refresh all user data - sessions, images, and chats
+   * Called on initialization and can be called to refresh data
+   */
+  async refreshAllUserData(): Promise<void> {
+    const currentUser = this.auth3.getCurrentUser();
+    if (!currentUser) {
+      console.warn('[UserDashboardPage] Cannot refresh data - no user authenticated');
+      return;
+    }
+
+    this.currentUserId = currentUser.uid;
+    console.log('[UserDashboardPage] Refreshing all user data for:', this.currentUserId);
+
+    try {
+      // Load sessions
+      await this.loadSessions();
+      console.log('[UserDashboardPage] Sessions refreshed');
+
+      // Load session images
+      await this.loadAllSessionImagesWithS3();
+      console.log('[UserDashboardPage] Session images refreshed');
+
+      // Reload chats
+      this.loadUserChats(currentUser.uid);
+      console.log('[UserDashboardPage] Chats refreshed');
+    } catch (error) {
+      console.error('[UserDashboardPage] Error refreshing user data:', error);
+    }
+  }
+
+  /**
    * Get image count for a session
    */
   getSessionImageCount(session: any): number {
@@ -2422,21 +2548,37 @@ export class UserDashboardPage {
 
   /**
    * Load all user gallery images from S3
-   * Images with 'user' prefix are fetched and displayed in a gallery
+   * Images filtered by userIdPrefix are fetched and displayed in a gallery
    */
   private async loadUserGalleryImages(): Promise<void> {
+
+    const currentUser = this.auth3.getCurrentUser();
+    if (!currentUser) {
+      console.log('[UserDashboardPage] No user logged in');
+      return;
+    }
+
+    const userId = currentUser.uid;
+     this.userIdPrefix = `userId:${userId}`;
+    console.log(`current logged in user ${userId}, the prefix to search ${this.userIdPrefix}`);
+
     try {
-      console.log('[UserDashboardPage] Loading user gallery images...');
+      console.log('[UserDashboardPage] Loading user gallery images with prefix:', this.userIdPrefix);
       const userImages = await this.imageStorage.fetchAllUserImagesFromS3(
         (current, total) => {
           console.log(`[UserDashboardPage] Fetching user images: ${current}/${total}`);
         }
       );
       
-      console.log('[UserDashboardPage] Loaded', userImages.length, 'user gallery images');
+      // Filter images by userIdPrefix
+      const filteredImages = this.userIdPrefix 
+        ? userImages.filter(image => image.filename?.startsWith(this.userIdPrefix))
+        : userImages;
+      
+      console.log('[UserDashboardPage] Loaded', filteredImages.length, 'user gallery images (filtered by prefix: ' + this.userIdPrefix + ')');
       
       console.log('[UserDashboardPage] S3 Images:');
-      userImages.forEach((image, index) => {
+      filteredImages.forEach((image, index) => {
         console.log(`[${index + 1}] Image Name: ${image.filename}`, {
           filename: image.filename,
           imageUrl: image.original,
@@ -2447,7 +2589,7 @@ export class UserDashboardPage {
         });
       });
       
-      this.userGalleryImages$ = of(userImages);
+      this.userGalleryImages$ = of(filteredImages);
     } catch (error) {
       console.error('[UserDashboardPage] Error loading user gallery images:', error);
       this.userGalleryImages$ = of([]);
@@ -2959,6 +3101,253 @@ export class UserDashboardPage {
   // Back button action - returns to sessions panel
   onBack(): void {
     this.sessionIsPristine = true;
+    this.backToSessions();
+  }
+
+  // ==================== Session Editor Methods (Design 2) ====================
+
+  /**
+   * Get current session images (either from sessionImagePaths or capturedImages)
+   */
+  getCurrentSessionImages(): any[] {
+    // When in editing mode, return sessionEditorImages which has full metadata
+    if (!this.sessionIsPristine && this.sessionEditorImages.length > 0) {
+      return this.sessionEditorImages;
+    }
+    // Otherwise fall back to the other arrays
+    if (this.sessionImagePaths.length > 0) {
+      return this.sessionImagePaths;
+    }
+    return this.capturedImages.map(img => ({
+      original: img,
+      withBoxes: img,
+      fileName: ''
+    }));
+  }
+
+  /**
+   * Get the currently selected image
+   */
+  getCurrentSessionImage(): any {
+    const images = this.getCurrentSessionImages();
+    if (images && images.length > 0 && this.currentImageIndex >= 0 && this.currentImageIndex < images.length) {
+      return images[this.currentImageIndex];
+    }
+    return null;
+  }
+
+  /**
+   * Navigate to previous image
+   */
+  goToPreviousImage(): void {
+    if (this.currentImageIndex > 0) {
+      this.currentImageIndex--;
+      this.cdr.markForCheck();
+    }
+  }
+
+  /**
+   * Navigate to next image
+   */
+  goToNextImage(): void {
+    const images = this.getCurrentSessionImages();
+    if (this.currentImageIndex < images.length - 1) {
+      this.currentImageIndex++;
+      this.cdr.markForCheck();
+    }
+  }
+
+  /**
+   * Select an image from the gallery by index
+   */
+  selectImageFromGallery(index: number): void {
+    this.currentImageIndex = index;
+    this.cdr.markForCheck();
+  }
+
+  /**
+   * Toggle between original and with-boxes image display
+   * Updates the main image container display based on the toggle state
+   */
+  toggleImageDisplay(): void {
+    this.showWithBoxes = !this.showWithBoxes;
+    this.detectCenterThumbnail();
+    this.cdr.markForCheck();
+  }
+
+  /**
+   * Get sorted gallery images
+   */
+  getSortedSessionImages(): any[] {
+    const images = this.getCurrentSessionImages();
+    const sorted = [...images];
+
+    switch (this.sessionGallerySort) {
+      case 'date-oldest':
+        sorted.sort((a, b) => {
+          const dateA = new Date(a.createdAt || 0).getTime();
+          const dateB = new Date(b.createdAt || 0).getTime();
+          return dateA - dateB;
+        });
+        break;
+      case 'name-az':
+        sorted.sort((a, b) => (a.fileName || '').localeCompare(b.fileName || ''));
+        break;
+      case 'name-za':
+        sorted.sort((a, b) => (b.fileName || '').localeCompare(a.fileName || ''));
+        break;
+      case 'date-newest':
+      default:
+        sorted.sort((a, b) => {
+          const dateA = new Date(a.createdAt || 0).getTime();
+          const dateB = new Date(b.createdAt || 0).getTime();
+          return dateB - dateA;
+        });
+        break;
+    }
+
+    return sorted;
+  }
+
+  /**
+   * Set gallery view mode (grid or list)
+   */
+  setGalleryViewMode(mode: 'grid' | 'list'): void {
+    this.galleryViewMode = mode;
+  }
+
+  /**
+   * Apply sort to gallery (trigger refresh)
+   */
+  applySortToGallery(): void {
+    this.cdr.markForCheck();
+  }
+
+  /**
+   * Download current image
+   */
+  downloadCurrentImage(): void {
+    const currentImg = this.getCurrentSessionImage();
+    if (!currentImg) {
+      console.warn('No image to download');
+      return;
+    }
+
+    const imageUrl = this.showWithBoxes && currentImg.withBoxes ? currentImg.withBoxes : currentImg.original;
+    const link = document.createElement('a');
+    link.href = imageUrl;
+    link.download = currentImg.fileName || `image_${this.currentImageIndex + 1}.jpg`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  /**
+   * Delete current image from session
+   */
+  deleteCurrentImage(): void {
+    const images = this.getCurrentSessionImages();
+    if (images.length === 0) {
+      console.warn('No images to delete');
+      return;
+    }
+
+    // Remove image at current index
+    images.splice(this.currentImageIndex, 1);
+
+    // Adjust current index if necessary
+    if (this.currentImageIndex >= images.length && this.currentImageIndex > 0) {
+      this.currentImageIndex--;
+    }
+
+    // If no images left, reset to pristine state
+    if (images.length === 0) {
+      this.sessionIsPristine = true;
+      this.backToSessions();
+    }
+
+    this.cdr.markForCheck();
+  }
+
+  /**
+   * Handle image upload from file input
+   */
+  onImageUpload(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = input.files;
+
+    if (!files || files.length === 0) {
+      return;
+    }
+
+    const file = files[0];
+    const reader = new FileReader();
+
+    reader.onload = async (e) => {
+      const imageData = e.target?.result as string;
+      
+      // Add to sessionEditorImages immediately with filename
+      this.sessionEditorImages.push({
+        original: imageData,
+        withBoxes: imageData,
+        fileName: file.name,
+        createdAt: new Date()
+      });
+
+      // Process the image data URL (for inference, storage, etc.)
+      await this.processDataUrl(imageData, file.name);
+      
+      // Update counters
+      this.photosTaken = this.sessionEditorImages.length;
+      this.currentImageIndex = this.sessionEditorImages.length - 1;
+      this.sessionIsPristine = false;
+      
+      console.log(`[UserDashboardPage] Image uploaded: ${file.name}, Total images: ${this.sessionEditorImages.length}`);
+      this.cdr.markForCheck();
+    };
+
+    reader.readAsDataURL(file);
+    
+    // Reset input so same file can be selected again
+    input.value = '';
+  }
+
+  /**
+   * Format date for display
+   */
+  formatDate(date: any): string {
+    if (!date) return '';
+
+    try {
+      const d = new Date(date);
+      return d.toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * Open full gallery window (placeholder for future full gallery view)
+   */
+  openFullGalleryWindow(): void {
+    // TODO: Implement full gallery view
+    console.log('Open full gallery window');
+  }
+
+  /**
+   * Finish session and save
+   */
+  finishSession(): void {
+    // TODO: Implement session save logic
+    console.log('Finishing session with', this.getCurrentSessionImages().length, 'images');
+    this.sessionIsPristine = true;
+    this.currentImageIndex = 0;
     this.backToSessions();
   }
 
