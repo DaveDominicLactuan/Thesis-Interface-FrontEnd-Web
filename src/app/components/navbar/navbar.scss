@@ -1,84 +1,279 @@
 :host {
 	display: block;
 }
-
-.navbar {
+/* Shared strip wrapper for either navbar state */
+.nav-strip {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 24px;
-	// padding: 14px 36px;
-	padding: 0px 15px 5px 5px;
-	// background: #fdeef0;
-	background: #fdeef000;
-	border-radius: 6px;
-	/* keep navbar height stable even if logo is tall */
-	max-height: 70px;
-	height: 70px;
-	overflow: visible; /* allow brand image to overflow visually */
+	padding: 13px 36px 1px 36px;
+	// border-radius: 6px;
+	gap: 18px;
 }
 
-.brand {
-	font-family: "Georgia", "Times New Roman", serif;
-	font-weight: 700;
-	letter-spacing: 2px;
-	color: #1a1a1a;
-}
-
+/* Logo styling - shared */
 img.brand {
-	/* allow logo to be any visual height without affecting navbar layout */
-	height: 97.5%;
+	height: 60px;
 	max-height: none;
 	width: auto;
 	display: block;
 	object-fit: contain;
-	/* vertically center within the navbar's fixed height */
-	align-self: center;
 }
 
-.nav-group {
+/* ---------------- Not logged in (orange) ---------------- */
+.not-logged-in {
+	background: #f58a2a;
+	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.06) inset;
+	height: 70px;
+	padding-left: 28px;
+}
+
+.not-logged-in .nav-group {
 	display: flex;
 	align-items: center;
-	gap: 14px;
+	gap: 12px;
 }
 
-.nav-link,
-.nav-cta {
+.not-logged-in .nav-link,
+.not-logged-in .nav-cta {
 	text-decoration: none;
 	color: #ffffff;
-	background: #f58a2a;
-	padding: 8px 16px;
-	border-radius: 8px;
-	font-weight: 600;
-	font-size: 14px;
+	background: rgba(255, 255, 255, 0.08);
+	padding: 8px 14px;
+	border-radius: 12px;
+	font-weight: 700;
+	font-size: 13px;
 	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.08);
 	transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
 }
 
-.nav-link:hover,
-.nav-cta:hover {
-	transform: translateY(-1px);
-	box-shadow: 0 4px 0 rgba(0, 0, 0, 0.08);
-	filter: brightness(0.98);
+.not-logged-in .nav-cta {
+	background: rgba(0, 0, 0, 0.12);
+	color: #fff;
 }
 
-.avatar {
-	width: 34px;
-	height: 34px;
+.not-logged-in .nav-link:hover,
+.not-logged-in .nav-cta:hover {
+	transform: translateY(-2px);
+}
+
+/* ---------------- Logged in (dark) ---------------- */
+.logged-in {
+	// background: linear-gradient(180deg, #233042 0%, #1b2934 100%);
+	background: #f58a2a;
+	color: #ffffff;
+	height: 70px;
+	padding-left: 28px;
+}
+
+.logged-in .nav-right {
+	display: flex;
+	align-items: center;
+	gap: 20px;
+	position: relative;
+}
+
+.menu-btn {
+	background: transparent;
+	border: none;
+	color: #ffffff;
+	font-size: 20px;
+	line-height: 1;
+	padding: 8px;
+	cursor: pointer;
+	border-radius: 6px;
+}
+
+.menu-btn:hover {
+	background: rgba(255, 255, 255, 0.03);
+}
+
+.user-area {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	cursor: pointer;
+	position: relative;
+	z-index: 2;
+}
+
+.avatar.initials {
+	width: 44px;
+	height: 44px;
 	border-radius: 50%;
-	background: #8cb8dc;
-	border: 3px solid #6ea2cc;
-	box-shadow: inset 0 0 0 2px #a9c9e6;
+	background: #ff7f2a;
+	color: #fff;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-weight: 700;
+	box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25) inset;
+}
+
+.user-text .name {
+	color: #ffffff;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.user-text .role {
+	color: rgba(255, 255, 255, 0.7);
+	font-size: 12px;
+	margin-top: 2px;
+}
+
+.chev {
+	color: rgba(255, 255, 255, 0.85);
+	font-size: 18px;
+}
+
+/* User Menu Dropdown */
+.user-menu-container {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+.user-menu {
+	position: absolute;
+	top: calc(100% + 18px);
+	right: 0;
+	background: #ffffff;
+	border: 2px solid #ff8a2a;
+	border-radius: 18px;
+	box-shadow: 0 18px 42px rgba(0, 0, 0, 0.16);
+	width: min(100%, 380px);
+	min-width: 40px;
+	max-height: 125px;
+	z-index: 9999;
+	overflow: hidden;
+	padding: 5px 5px 1px 5px;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transform: translateY(-10px) scale(0.98);
+	transform-origin: top right;
+	transition: opacity 160ms ease, transform 160ms ease, visibility 0s linear 160ms;
+	display: grid;
+	gap: 5px;
+	backdrop-filter: blur(8px);
+}
+
+.user-menu.is-open {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transform: translateY(0) scale(1);
+	transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.menu-item {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 8px;
+	width: 100%;
+	height: 52px;
+	min-height: 52px;
+	background: #ffffff;
+	border: none;
+	padding: 6px 12px;
+	text-align: left;
+	cursor: pointer;
+	font-size: 21.5px;
+	font-weight: 400;
+	line-height: 1;
+	color: #111111;
+	border-radius: 14px;
+	transition: background-color 120ms ease, transform 120ms ease;
+	font-family: inherit;
+	appearance: none;
+}
+
+.menu-item:hover {
+	background-color: rgba(245, 138, 42, 0.08);
+	transform: translateX(2px);
+}
+
+.menu-item__icon {
+	flex: 0 0 40px;
+	width: 40px;
+	height: 40px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 21.5px;
+	line-height: 1;
+	color: #111111;
+	transform: translateY(-1px);
+}
+
+.menu-item__text {
+	flex: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-start;
+	padding-right: 12px;
+	font-size: 21.5px;
+	letter-spacing: 0.01em;
+}
+
+.menu-divider {
+	height: 2px;
+	background: #111111;
+	margin: 0 6px;
+	opacity: 0.9;
+}
+
+.profile-btn {
+	padding: 6px 12px;
+}
+
+.logout-btn {
+	color: #111111;
+	padding: 6px 12px;
+}
+
+.logout-btn:hover {
+	background-color: rgba(245, 138, 42, 0.08);
 }
 
 @media (max-width: 640px) {
-	.navbar {
-		padding: 12px 16px;
-		gap: 16px;
+	.nav-strip {
+		padding: 10px 16px;
 	}
 
-	.nav-group {
-		flex-wrap: wrap;
-		justify-content: flex-end;
+	img.brand {
+		height: 48px;
+	}
+
+	.not-logged-in .nav-group {
+		gap: 8px;
+	}
+
+	.user-menu {
+		width: min(92vw, 380px);
+		min-width: 0;
+		right: -8px;
+		padding: 5px;
+		max-height: 65px;
+	}
+
+	.menu-item {
+		height: 48px;
+		min-height: 48px;
+		padding: 6px 10px;
+		font-size: 18px;
+	}
+
+	.menu-item__icon {
+		flex-basis: 36px;
+		width: 36px;
+		height: 36px;
+		font-size: 18px;
+	}
+
+	.menu-item__text {
+		padding-right: 8px;
 	}
 }

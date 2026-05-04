@@ -127,9 +127,11 @@ export class LoginPage {
 
         // Auto-navigate based on user role
         if (isAdmin) {
+          this.isLoggedIn = true;
           console.log('[LoginPage] Admin user logged in. Navigating to Dashboard');
           this.router.navigateByUrl('/Dashboard', { replaceUrl: true });
         } else {
+          this.isLoggedIn = true;
           console.log('[LoginPage] Regular user logged in. Navigating to UserDashboard');
           this.router.navigateByUrl('/UserDashboard', { replaceUrl: true });
         }

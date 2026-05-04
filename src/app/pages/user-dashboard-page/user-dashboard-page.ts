@@ -96,6 +96,7 @@ export class UserDashboardPage {
   activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage' | 'allSessionImages' | 'startSession' = 'network';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
+  isLoggedIn = false;
   userProfiles$: Observable<UserProfile[]>;
   pendingAccounts$: Observable<PendingAccount[]>;
   sessionImages$: Observable<SessionImage[]>;
@@ -218,11 +219,14 @@ export class UserDashboardPage {
   isSortOverlayOpen = false;
   sessionSearchTerm = '';
   isSessionFilterOverlayOpen = false;
+  isSessionUserFilterOverlayOpen = false;
   sessionFilters = {
     createdBy: '',
     dateFrom: '',
-    dateTo: ''
+    dateTo: '',
+    userId: ''
   };
+  selectedSessionFilterUser: UserProfile | null = null;
 
   // Session share modal state
   showSessionShareModal = false;
@@ -811,12 +815,16 @@ export class UserDashboardPage {
 
     const currentUser = this.auth3.getCurrentUser();
     if (!currentUser) {
+      this.isLoggedIn = false;
+      console.log('[UserDashboardPage] isLoggedIn:', this.isLoggedIn);
       console.error('[UserDashboardPage] No authenticated user found');
       return;
     }
 
     // Store current user ID for session image filtering
     this.currentUserId = currentUser.uid;
+    this.isLoggedIn = true;
+    console.log('[UserDashboardPage] isLoggedIn:', this.isLoggedIn);
     console.log('[UserDashboardPage] Current User Profile:', this.userProfile);
     console.log('[UserDashboardPage] Current User ID:', this.currentUserId);
 
@@ -1059,9 +1067,70 @@ export class UserDashboardPage {
     this.sessionFilters = {
       createdBy: '',
       dateFrom: '',
-      dateTo: ''
+      dateTo: '',
+      userId: ''
     };
     this.sessionSearchTerm = '';
+  }
+
+  /**
+   * Open session user filter overlay
+   */
+  openSessionUserFilterOverlay(): void {
+    this.isSessionUserFilterOverlayOpen = true;
+  }
+
+  /**
+   * Close session user filter overlay
+   */
+  closeSessionUserFilterOverlay(): void {
+    this.isSessionUserFilterOverlayOpen = false;
+  }
+
+  /**
+   * Select a user to filter sessions by
+   */
+  selectSessionFilterUser(user: UserProfile): void {
+    this.selectedSessionFilterUser = user;
+    this.sessionFilters.userId = user.id || '';
+    this.closeSessionUserFilterOverlay();
+  }
+
+  /**
+   * Clear the session user filter
+   */
+  clearSessionUserFilter(): void {
+    this.selectedSessionFilterUser = null;
+    this.sessionFilters.userId = '';
+  }
+
+  /**
+   * Get selected user filter label for button
+   */
+  getSessionUserFilterLabel(): string {
+    if (!this.selectedSessionFilterUser) {
+      return 'Filter by User';
+    }
+    const firstName = this.selectedSessionFilterUser.firstName || '';
+    const lastName = this.selectedSessionFilterUser.lastName || '';
+    const name = `${firstName} ${lastName}`.trim();
+    return name || 'User';
+  }
+
+  /**
+   * Get session sort label
+   */
+  getSessionSortLabel(): string {
+    switch (this.currentSort) {
+      case 'time-oldest':
+        return 'Oldest First';
+      case 'images-most':
+        return 'Most Images';
+      case 'images-least':
+        return 'Least Images';
+      default:
+        return 'Most Recent';
+    }
   }
 
   getFilteredAndSearchedSessions(sessions: SessionImage[]): SessionImage[] {
@@ -1625,6 +1694,12 @@ export class UserDashboardPage {
         return 'Pending Accounts';
       case 'sessions':
         return 'Sessions';
+      case 'sessionImage':
+        return 'Session Images';
+      case 'allSessionImages':
+        return 'Gallery';
+      case 'officeLocation':
+        return 'Office';
       default:
         return 'Accounts';
     }
@@ -1638,6 +1713,12 @@ export class UserDashboardPage {
         return 'Pending Accounts';
       case 'sessions':
         return 'Session Catalog';
+      case 'sessionImage':
+        return 'Images from Sessions';
+      case 'allSessionImages':
+        return 'All Images with User Prefix';
+      case 'officeLocation':
+        return 'Location and Office Directory';
       default:
         return 'Engineer Accounts';
     }
@@ -1652,6 +1733,18 @@ export class UserDashboardPage {
       return this.sessionPillLabel;
     }
 
+    if (this.activePanel === 'sessionImage') {
+      return 'Session Images';
+    }
+
+    if (this.activePanel === 'allSessionImages') {
+      return 'Gallery';
+    }
+
+    if (this.activePanel === 'officeLocation') {
+      return 'Office';
+    }
+
     return this.activePanel === 'pending' ? 'Pending' : 'Accounts';
   }
 
@@ -1662,6 +1755,18 @@ export class UserDashboardPage {
 
     if (this.activePanel === 'sessions') {
       return this.sessionHeaderTitle;
+    }
+
+    if (this.activePanel === 'sessionImage') {
+      return 'Session Images';
+    }
+
+    if (this.activePanel === 'allSessionImages') {
+      return 'All Session Images';
+    }
+
+    if (this.activePanel === 'officeLocation') {
+      return 'Office Locations';
     }
 
     return this.activePanel === 'pending' ? 'Pending Accounts' : 'Engineer Accounts';

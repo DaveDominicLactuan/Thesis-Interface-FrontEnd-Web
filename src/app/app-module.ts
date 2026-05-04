@@ -1,6 +1,6 @@
 import { NgModule, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 
 import { AppRoutingModule } from './app-routing-module';
 import { App } from './app';
@@ -20,6 +20,8 @@ import { UserDashboardPage } from './pages/user-dashboard-page/user-dashboard-pa
 import { MapTestComponent } from './components/map-test/map-test';
 import { LeafletMapComponent } from './components/leaflet-map/leaflet-map';
 import { RegistrationLeafletMapComponent } from './components/registration-leaflet-map/registration-leaflet-map';
+import { AboutUsPage } from './pages/about-us-page/about-us-page';
+import { ContactPage } from './pages/contact-page/contact-page';
 
 @NgModule({
   declarations: [
@@ -33,12 +35,15 @@ import { RegistrationLeafletMapComponent } from './components/registration-leafl
     UserDashboardPage,
     MapTestComponent,
     LeafletMapComponent,
-    RegistrationLeafletMapComponent
+    RegistrationLeafletMapComponent,
+    AboutUsPage,
+    ContactPage
   ],
   imports: [
     BrowserModule,
     AppRoutingModule,
     FormsModule,
+    ReactiveFormsModule,
   ],
   providers: [
     provideBrowserGlobalErrorListeners(),

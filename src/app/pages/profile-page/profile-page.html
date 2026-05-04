@@ -1,122 +1,150 @@
-<section class="dashboard">
-	<header class="topbar">
-		<div class="topbar__stripe"></div>
-		<div class="topbar__content">
-			<h1>{{ panelTitle }}</h1>
-			<p>{{ panelSubtitle }}</p>
-		</div>
-	</header>
+<section class="profile-page">
+	<ng-container *ngIf="userProfiles$ | async as userProfiles">
+		<section class="profile-card" *ngIf="userProfiles[0] as selectedProfile; else noProfileState">
+			<button class="profile-card__close" type="button" (click)="closeProfilePage()" aria-label="Close profile window">✕</button>
+			<div class="profile-card__decor profile-card__decor--dots" aria-hidden="true"></div>
+			<div class="profile-card__decor profile-card__decor--orb" aria-hidden="true"></div>
 
-	<div class="layout">
-		<aside class="sidebar">
-			<div class="sidebar__group">
-				<h2>Accounts</h2>
-				<button class="side-link" [class.is-active]="activePanel === 'accounts'" (click)="setPanel('accounts')">
-					<span class="dot"></span>
-					Accounts
-				</button>
-				<button class="side-link" [class.is-active]="activePanel === 'pending'" (click)="setPanel('pending')">
-					<span class="dot"></span>
-					Pending
-				</button>
-				<button class="side-link">
-					<span class="dot"></span>
-					Accounts
-				</button>
+			<div class="profile-card__header">
+				<div class="profile-card__identity">
+					<div class="profile-card__avatar" aria-hidden="true">{{ getProfileInitials(selectedProfile) }}</div>
+					<div class="profile-card__summary">
+						<h1>{{ getFullName(selectedProfile) }}</h1>
+						<p>{{ selectedProfile.email || 'email' }}</p>
+					</div>
+				</div>
+
+				<!-- <button class="profile-card__edit" type="button" aria-label="Edit profile">
+					<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+						<path d="M12 20h9" stroke-linecap="round" stroke-linejoin="round" />
+						<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" stroke-linecap="round" stroke-linejoin="round" />
+					</svg>
+					<span>Edit Profile</span>
+				</button> -->
 			</div>
 
-			<div class="sidebar__group">
-				<h2>Sessions</h2>
-				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'all'" (click)="setSessionFilter('all')">
-					<span class="dot"></span>
-					All Sessions
-				</button>
-				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'engineer'" (click)="setSessionFilter('engineer')">
-					<span class="dot"></span>
-					Engineer Sessions
-				</button>
-				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'user'" (click)="setSessionFilter('user')">
-					<span class="dot"></span>
-					User Sessions
-				</button>
-			</div>
-		</aside>
-
-		<main class="content">
-			<div class="content__header">
-				<div class="pill">{{ panelPillLabel }}</div>
-				<h2>{{ panelHeaderTitle }}</h2>
+			<div class="profile-card__form-grid">
+				<div class="profile-card__field">
+					<label>Full Name</label>
+					<input type="text" [value]="getFullName(selectedProfile)" readonly />
+				</div>
+				<div class="profile-card__field">
+					<label>User Type</label>
+					<input type="text" [value]="getProfileDisplayRole(selectedProfile)" readonly />
+				</div>
+				<div class="profile-card__field profile-card__field--wide">
+					<label>Engineer ID</label>
+					<input type="text" [value]="selectedProfile.engineeringID || 'insert engineerID here'" readonly />
+				</div>
 			</div>
 
-			<ng-container *ngIf="userProfiles$ | async as userProfiles">
-				<section class="list" *ngIf="activePanel === 'accounts'">
-					<article class="card" *ngFor="let profile of userProfiles">
-						<div class="avatar"></div>
-						<div class="card__rows">
-							<p><strong>Full Name:</strong> {{ getFullName(profile) }}</p>
-							<p><strong>Requested Time:</strong> {{ formatCreatedAt(profile.createdAt) }}</p>
-							<p><strong>Email:</strong> {{ profile.email || 'email' }}</p>
-						</div>
-					</article>
-				</section>
-			</ng-container>
+			<div class="profile-card__divider"></div>
 
-			<ng-container *ngIf="pendingAccounts$ | async as pendingAccounts">
-				<section class="list" *ngIf="activePanel === 'pending'">
-					<article class="card" *ngFor="let profile of pendingAccounts">
-						<div class="avatar"></div>
-						<div class="card__rows">
-							<p><strong>Full Name:</strong> {{ getFullName(profile) }}</p>
-							<p><strong>Requested Time:</strong> {{ formatCreatedAt(profile.createdAt) }}</p>
-							<p><strong>Email:</strong> {{ profile.email || 'email' }}</p>
-							<p><strong>Status:</strong> {{ profile.status || 'pending' }}</p>
+			<div class="profile-card__lower-grid">
+				<div class="profile-card__left-column">
+					<div class="profile-card__section-title">My Email Address</div>
+					<div class="profile-card__email-card">
+						<div class="profile-card__email-icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<rect x="3" y="5" width="18" height="14" rx="3"></rect>
+								<path d="M3 7l9 6 9-6"></path>
+							</svg>
 						</div>
-					</article>
-				</section>
-			</ng-container>
-
-			<ng-container *ngIf="sessionImages$ | async as sessions">
-				<section class="session-grid" *ngIf="activePanel === 'sessions'">
-					<article
-						class="session-card"
-						*ngFor="let session of filteredSessions(sessions)"
-						[class.is-selected]="selectedSession?.id === session.id"
-						(click)="setSelectedSession(session)"
-						role="button"
-						tabindex="0"
-					>
-						<div class="session-card__avatar" [style.backgroundImage]="getSessionAvatarImage(session)"></div>
-						<h3>{{ getSessionName(session) }}</h3>
-						<p>{{ getSessionCreatedAt(session) }}</p>
-						<p class="session-card__created">Created by: {{ getSessionCreatedBy(session) }}</p>
-					</article>
-				</section>
-
-				<section class="selected-session" *ngIf="activePanel === 'sessions' && selectedSession">
-					<div class="selected-session__header">
-						<div>
-							<h3>{{ getSessionName(selectedSession) }}</h3>
-							<p>{{ getSessionCreatedAt(selectedSession) }}</p>
+						<div class="profile-card__email-copy">
+							<strong>{{ selectedProfile.email || 'email' }}</strong>
+							<span>{{ formatCreatedAt(selectedProfile.createdAt || null) }}</span>
 						</div>
-						<button class="clear-button" type="button" (click)="clearSelectedSession()">Clear</button>
 					</div>
 
-					<ng-container *ngIf="sessionAssets$ | async as sessionAssets">
-						<ng-container *ngIf="selectedSessionImages(sessionAssets) as sessionImages">
-							<div class="image-grid" *ngIf="sessionImages.length; else noSessionImages">
-								<article class="image-card" *ngFor="let image of sessionImages">
-									<div class="image-card__frame" [style.backgroundImage]="getImageUrl(image)"></div>
-									<h4>{{ getImageFileName(image) }}</h4>
-									<p>{{ formatCreatedAt(image.createdAt || null) }}</p>
-								</article>
-							</div>
-							<ng-template #noSessionImages>
-								<p class="empty-state">No images are linked to this session yet.</p>
-							</ng-template>
-						</ng-container>
-					</ng-container>
-				</section>
-			</ng-container>
-		</main>
-	</div>
+					<!-- <button class="profile-card__advanced-toggle" type="button" (click)="toggleAdvancedOptions($event)">
+						<span>Advanced Options</span>
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"></path>
+						</svg>
+					</button> -->
+
+					<!-- <div class="profile-card__advanced" *ngIf="showAdvancedOptions">
+						<div class="profile-card__advanced-item">
+							<span>First Name</span>
+							<strong>{{ selectedProfile.firstName || 'N/A' }}</strong>
+						</div>
+						<div class="profile-card__advanced-item">
+							<span>Last Name</span>
+							<strong>{{ selectedProfile.lastName || 'N/A' }}</strong>
+						</div>
+						<div class="profile-card__advanced-item">
+							<span>User ID</span>
+							<strong>{{ selectedProfile.userID || selectedProfile.id || 'N/A' }}</strong>
+						</div>
+						<div class="profile-card__advanced-item">
+							<span>Role</span>
+							<strong>{{ selectedProfile.role || 'N/A' }}</strong>
+						</div>
+						<div class="profile-card__advanced-item">
+							<span>Admin</span>
+							<strong>{{ selectedProfile.isAdmin ? 'Yes' : 'No' }}</strong>
+						</div>
+					</div> -->
+				</div>
+
+				<div class="profile-card__center-column">
+					<div class="profile-card__tile" role="button" tabindex="0">
+						<div class="profile-card__tile-icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M4 19h16"></path>
+								<path d="M4 16h16V4H4z"></path>
+								<path d="M8 12l3-3 3 2 4-5"></path>
+							</svg>
+						</div>
+						<div class="profile-card__tile-copy">
+							<strong>User Sessions</strong>
+							<span>View and manage user sessions</span>
+						</div>
+						<svg class="profile-card__tile-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"></path>
+						</svg>
+					</div>
+
+					<div class="profile-card__tile profile-card__tile--orange" role="button" tabindex="0">
+						<div class="profile-card__tile-icon profile-card__tile-icon--orange" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M12 21s6-4.35 6-10a6 6 0 1 0-12 0c0 5.65 6 10 6 10Z"></path>
+								<circle cx="12" cy="11" r="2.2"></circle>
+							</svg>
+						</div>
+						<div class="profile-card__tile-copy">
+							<strong>User Location Markers</strong>
+							<span>View user location markers</span>
+						</div>
+						<svg class="profile-card__tile-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"></path>
+						</svg>
+					</div>
+				</div>
+
+				<div class="profile-card__right-column">
+					<div class="profile-card__section-title">Created At</div>
+					<div class="profile-card__created-card">
+						<div class="profile-card__created-icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<rect x="3" y="4" width="18" height="17" rx="3"></rect>
+								<path d="M8 2v4M16 2v4M3 9h18"></path>
+							</svg>
+						</div>
+						<div class="profile-card__created-copy">
+							<strong>{{ formatCreatedAt(selectedProfile.createdAt || null) }}</strong>
+							<span>System generated</span>
+						</div>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<ng-template #noProfileState>
+			<div class="profile-empty-state">
+				<p>No profile data is available yet.</p>
+				<button type="button" (click)="closeProfilePage()">Return to Dashboard</button>
+			</div>
+		</ng-template>
+	</ng-container>
 </section>

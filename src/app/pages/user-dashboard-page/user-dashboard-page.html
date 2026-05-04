@@ -107,10 +107,73 @@
 			style="display: none;"
 			(change)="onFileSelected($event)"
 		/>
-			<!-- <div class="content__header" *ngIf="activePanel !== 'network'">
-				<div class="pill">{{ panelPillLabel }}</div>
+
+		<!-- Hero Section with Title -->
+		<div class="content__hero" *ngIf="activePanel === 'sessions' || activePanel === 'sessionImage' || activePanel === 'allSessionImages' || activePanel === 'officeLocation'">
+			<div class="content__hero-copy">
 				<h2>{{ panelHeaderTitle }}</h2>
-			</div> -->
+			</div>
+		</div>
+
+		<!-- Session/Gallery Header with Search and Controls -->
+		<div class="content__header content__header--sessions" *ngIf="activePanel === 'sessions' || activePanel === 'sessionImage' || activePanel === 'allSessionImages' || activePanel === 'officeLocation'">
+			<div class="content__header-search">
+				<svg class="content__header-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+					<path d="M11 19C15.4183 19 19 15.4183 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+					<path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+				</svg>
+				<input 
+					type="text" 
+					class="content__header-search-input" 
+					placeholder="Search by user name..."
+					[(ngModel)]="sessionSearchTerm"
+					(ngModelChange)="onSessionSearchChange($event)"
+				/>
+			</div>
+
+			<div class="content__header-actions">
+				<button 
+					class="content__header-action" 
+					type="button" 
+					(click)="openSessionFilterOverlay()"
+					title="Filter sessions"
+					aria-label="Filter sessions"
+				>
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+						<path d="M3 6h18M7 12h10M9 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+					</svg>
+					<span>Filter</span>
+				</button>
+
+				<button 
+					class="content__header-action" 
+					(click)="showSortOverlay()" 
+					type="button" 
+					title="Sort sessions" 
+					aria-label="Sort sessions"
+				>
+					<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+						<path d="M5 3v14M15 3v14M5 9h10M5 14h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+					</svg>
+					<span>Sort: {{ getSessionSortLabel() }}</span>
+				</button>
+
+				<button 
+					class="content__header-action content__header-action--user" 
+					(click)="openSessionUserFilterOverlay()" 
+					type="button" 
+					title="Filter by user"
+					aria-label="Filter by user"
+					[class.is-active]="selectedSessionFilterUser !== null"
+				>
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+						<path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" stroke="currentColor" stroke-width="1.5" fill="currentColor"/>
+					</svg>
+					<span>{{ getSessionUserFilterLabel() }}</span>
+					<span *ngIf="selectedSessionFilterUser !== null" class="filter-clear-badge" (click)="clearSessionUserFilter(); $event.stopPropagation()">✕</span>
+				</button>
+			</div>
+		</div>
 
 			<!-- Chat View -->
 			<section class="chat-view" *ngIf="activePanel === 'chat'" [class.chat-view--search-active]="searchActive">

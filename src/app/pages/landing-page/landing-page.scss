@@ -11,11 +11,28 @@
 	padding: 10px 44px 28px;
 	background: #f3933d;
 	color: #ffffff;
+	position: relative;
 }
 
-.landing > * {
+.landing > :not(.landing__navbar) {
 	position: relative;
 	z-index: 1;
+}
+
+.landing__navbar {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 2000;
+	overflow: visible;
+}
+
+.landing__navbar app-navbar {
+	display: block;
+	position: relative;
+	z-index: 2000;
+	overflow: visible;
 }
 
 .hero {

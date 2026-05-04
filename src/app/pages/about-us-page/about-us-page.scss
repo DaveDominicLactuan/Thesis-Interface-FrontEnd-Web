@@ -1,0 +1,202 @@
+@use '../../components/navbar/navbar-wrapper';
+@import url("https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&display=swap");
+
+:host {
+	display: block;
+	font-family: "Sora", "Trebuchet MS", sans-serif;
+}
+
+.about-us {
+  min-height: 100vh;
+  padding: 10px 44px 28px;
+//   background: linear-gradient(135deg, #FF9966 0%, #FFB84D 100%);
+background: #f3933d;
+  color: #ffffff;
+}
+
+.about-us > * {
+  position: relative;
+  z-index: 1;
+}
+
+.about-us-container {
+  padding: 60px 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.about-us-content {
+  display: flex;
+  gap: 60px;
+  max-width: 1200px;
+  width: 100%;
+  align-items: center;
+}
+
+.about-us-left {
+  flex: 1;
+  color: white;
+}
+
+.about-us-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #FFEB3B;
+  letter-spacing: 1px;
+  margin-bottom: 20px;
+//   text-transform: uppercase;
+}
+
+.about-us-title {
+  font-size: 48px;
+  font-weight: 700;
+  color: white;
+  margin-bottom: 20px;
+  line-height: 1.2;
+}
+
+.about-us-description {
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.95);
+  line-height: 1.6;
+  margin-bottom: 40px;
+}
+
+.about-us-features {
+  display: flex;
+  gap: 30px;
+  margin-bottom: 40px;
+}
+
+.feature-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.feature-icon {
+  font-size: 48px;
+  margin-bottom: 15px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
+}
+
+.feature-label {
+  font-size: 18px;
+  font-weight: 600;
+  color: white;
+  margin-bottom: 10px;
+}
+
+.feature-text {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.85);
+  line-height: 1.5;
+}
+
+.about-us-button {
+  background-color: #FFEB3B;
+  color: #333;
+  border: none;
+  padding: 12px 30px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  cursor: pointer;
+  border-radius: 4px;
+  text-transform: uppercase;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  transition: all 0.3s ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  }
+}
+
+.about-us-right {
+  flex: 1;
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.about-us-image {
+  position: relative;
+  width: 100%;
+  max-width: 350px;
+}
+
+.team-image {
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+.chat-bubble {
+  position: absolute;
+  bottom: -30px;
+  right: -20px;
+  background-color: white;
+  border-radius: 12px;
+  padding: 20px 25px;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+  max-width: 250px;
+}
+
+.bubble-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+  margin: 0 0 10px 0;
+}
+
+.bubble-text {
+  font-size: 13px;
+  color: #666;
+  line-height: 1.5;
+  margin: 0;
+}
+
+@media (max-width: 1024px) {
+  .about-us-content {
+    gap: 40px;
+  }
+
+  .about-us-title {
+    font-size: 36px;
+  }
+
+  .feature-box {
+    flex-basis: 50%;
+  }
+}
+
+@media (max-width: 768px) {
+  .about-us-container {
+    padding: 40px 20px;
+  }
+
+  .about-us-content {
+    flex-direction: column;
+    gap: 40px;
+  }
+
+  .about-us-title {
+    font-size: 28px;
+  }
+
+  .about-us-features {
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .chat-bubble {
+    position: relative;
+    bottom: auto;
+    right: auto;
+    margin-top: 20px;
+  }
+}

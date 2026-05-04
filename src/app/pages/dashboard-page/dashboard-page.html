@@ -6,9 +6,7 @@
 			<p>{{ panelSubtitle }}</p>
 		</div>
 	</header> -->
-	<div class="dashboard__navbar">
-		<app-navbar></app-navbar>
-	</div>
+	
 
 	<div class="layout">
 		<aside class="sidebar">
@@ -48,14 +46,14 @@
 					<img class="side-link__icon" src="/Icon/sessionsIcon.png" alt="" aria-hidden="true" />
 					All Sessions
 				</button>
-				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'engineer'" (click)="setSessionFilter('engineer')">
+				<!-- <button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'engineer'" (click)="setSessionFilter('engineer')">
 					<img class="side-link__icon" src="/Icon/sessionsIcon.png" alt="" aria-hidden="true" />
 					Engineer Sessions
 				</button>
 				<button class="side-link" [class.is-active]="activePanel === 'sessions' && activeSessionFilter === 'user'" (click)="setSessionFilter('user')">
 					<img class="side-link__icon" src="/Icon/sessionsIcon.png" alt="" aria-hidden="true" />
 					User Sessions
-				</button>
+				</button> -->
 <button class="side-link" [class.is-active]="activePanel === 'allSessionImages'" (click)="setPanel('allSessionImages')">
 				<img class="side-link__icon" src="/Icon/sessionsIcon.png" alt="" aria-hidden="true" />
 				All Session Images
@@ -78,55 +76,325 @@
 		</aside>
 
 		<main class="content">
-			<div class="content__header">
-				<div class="content__header-text">
-					<div class="pill">{{ panelPillLabel }}</div>
+			<div class="content__hero" *ngIf="activePanel !== 'allSessionImages' && activePanel !== 'network'">
+				<div class="content__hero-copy">
 					<h2>{{ panelHeaderTitle }}</h2>
+					<!-- <p>{{ panelSubtitle }}</p> -->
 				</div>
-				<button 
-					class="filter-button" 
-					type="button" 
-					(click)="openFilterModal()"
-					*ngIf="activePanel === 'accounts' || activePanel === 'softDeletedAccounts' || activePanel === 'pending'"
-					aria-label="Open filter"
-				>
-					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-						<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+
+				<div class="content__hero-actions" *ngIf="activePanel === 'accounts' || activePanel === 'softDeletedAccounts' || activePanel === 'pending'">
+					<div class="content__hero-search">
+						<svg class="content__hero-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+							<path d="M11 19C15.4183 19 19 15.4183 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+							<path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+						</svg>
+						<input
+							type="text"
+							class="content__hero-search-input"
+							placeholder="Search by name or email..."
+							[(ngModel)]="filters.accountName"
+							name="accountSearch"
+						/>
+					</div>
+
+					<button
+						class="content__hero-action content__hero-action--ghost"
+						type="button"
+						(click)="openFilterModal()"
+						aria-label="Open filter"
+					>
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+						</svg>
+						<span>Filter</span>
+					</button>
+
+					<a
+						*ngIf="activePanel === 'accounts'"
+						class="content__hero-action content__hero-action--primary"
+						routerLink="/Registration"
+					>
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<path d="M12 5v14M5 12h14" stroke-linecap="round" stroke-linejoin="round" />
+						</svg>
+						<span>Add Account</span>
+					</a>
+				</div>
+			</div>
+
+			<div class="content__header content__header--sessions" *ngIf="activePanel !== 'allSessionImages' && activePanel !== 'network'">
+				<div class="content__header-search">
+					<svg class="content__header-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+						<path d="M11 19C15.4183 19 19 15.4183 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+						<path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 					</svg>
-					Filter
-				</button>
+					<input 
+						type="text" 
+						class="content__header-search-input" 
+						placeholder="Search by user name..."
+						[(ngModel)]="sessionSearchTerm"
+						(ngModelChange)="onSessionSearchChange($event)"
+					/>
+				</div>
+
+				<div class="content__header-actions">
+					<button 
+						class="content__header-action" 
+						type="button" 
+						(click)="openSessionFilterOverlay()"
+						title="Filter sessions"
+						aria-label="Filter sessions"
+					>
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+							<path d="M3 6h18M7 12h10M9 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+						</svg>
+						<span>Filter</span>
+					</button>
+
+					<button 
+						class="content__header-action" 
+						(click)="showSortOverlay()" 
+						type="button" 
+						title="Sort sessions" 
+						aria-label="Sort sessions"
+					>
+						<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+							<path d="M5 3v14M15 3v14M5 9h10M5 14h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+						</svg>
+						<span>Sort: {{ getSessionSortLabel() }}</span>
+					</button>
+
+					<button 
+						class="content__header-action content__header-action--user" 
+						(click)="openSessionUserFilterOverlay()" 
+						type="button" 
+						title="Filter by user"
+						aria-label="Filter by user"
+						[class.is-active]="selectedSessionFilterUser !== null"
+					>
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+							<path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" stroke="currentColor" stroke-width="1.5" fill="currentColor"/>
+						</svg>
+						<span>{{ getSessionUserFilterLabel() }}</span>
+						<span *ngIf="selectedSessionFilterUser !== null" class="filter-clear-badge" (click)="clearSessionUserFilter(); $event.stopPropagation()">✕</span>
+					</button>
+				</div>
 			</div>
 
 			<ng-container *ngIf="activeUserProfiles$ | async as userProfiles">
-				<section class="list" *ngIf="activePanel === 'accounts'">
-					<article class="card" *ngFor="let profile of applyFilters(userProfiles)">
-						<div class="avatar"></div>
-						<div class="card__rows">
-							<p><strong>Full Name:</strong> {{ getFullName(profile) }}</p>
-							<p><strong>Requested Time:</strong> {{ formatCreatedAt(profile.createdAt) }}</p>
-							<p><strong>Email:</strong> {{ profile.email || 'email' }}</p>
+				<section class="account-list" *ngIf="activePanel === 'accounts'">
+					<article
+						class="account-row"
+						*ngFor="let profile of applyFilters(userProfiles)"
+						[class.is-selected]="selectedAccountProfile?.id === profile.id"
+						(click)="openAccountProfile(profile)"
+						role="button"
+						tabindex="0"
+						(keydown.enter)="openAccountProfile(profile)"
+						(keydown.space)="$event.preventDefault(); openAccountProfile(profile)"
+					>
+						<div class="account-row__avatar" aria-hidden="true">{{ getProfileInitials(profile) }}</div>
+						<div class="account-row__body">
+							<h3>{{ getFullName(profile) }}</h3>
+							<p>{{ profile.email || 'email' }}</p>
 						</div>
-						<div class="card__actions">
-							<button class="account-action account-action--soft" type="button" (click)="softDeleteProfile(profile, $event)">Soft Delete</button>
+						<div class="account-row__meta">
+							<span class="account-row__meta-label">Requested</span>
+							<span class="account-row__meta-value">{{ formatCreatedAt(profile.createdAt) }}</span>
 						</div>
+						<details class="account-row__menu">
+							<summary class="account-row__menu-trigger" aria-label="Open account actions" (click)="$event.stopPropagation()">
+								<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+									<circle cx="12" cy="5" r="1.8"></circle>
+									<circle cx="12" cy="12" r="1.8"></circle>
+									<circle cx="12" cy="19" r="1.8"></circle>
+								</svg>
+							</summary>
+							<div class="account-row__menu-popover">
+								<button class="account-row__menu-item" type="button" (click)="softDeleteProfile(profile, $event); $event.stopPropagation()">Soft Delete</button>
+							</div>
+						</details>
 					</article>
 					<p class="empty-state" *ngIf="!applyFilters(userProfiles).length">No active accounts found.</p>
 				</section>
 			</ng-container>
 
+			<div class="account-profile-overlay" *ngIf="showAccountProfileModal && selectedAccountProfile" (click)="closeAccountProfileModal()" aria-modal="true" role="dialog" aria-label="User profile details">
+				<div class="account-profile-modal" (click)="$event.stopPropagation()">
+					<button class="account-profile-modal__close" type="button" (click)="closeAccountProfileModal()" aria-label="Close profile window">✕</button>
+					<div class="account-profile-modal__decor account-profile-modal__decor--dots" aria-hidden="true"></div>
+					<div class="account-profile-modal__decor account-profile-modal__decor--orb" aria-hidden="true"></div>
+
+					<div class="account-profile-modal__header">
+						<div class="account-profile-modal__identity">
+							<div class="account-profile-modal__avatar" aria-hidden="true">{{ getProfileInitials(selectedAccountProfile) }}</div>
+							<div class="account-profile-modal__summary">
+								<h3>{{ getFullName(selectedAccountProfile) }}</h3>
+								<p>{{ selectedAccountProfile.email || 'email' }}</p>
+							</div>
+						</div>
+
+						<button class="account-profile-modal__edit" type="button" aria-label="Edit profile">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+								<path d="M12 20h9" stroke-linecap="round" stroke-linejoin="round" />
+								<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" stroke-linecap="round" stroke-linejoin="round" />
+							</svg>
+							<span>Edit Profile</span>
+						</button>
+					</div>
+
+					<div class="account-profile-modal__form-grid">
+						<div class="account-profile-modal__field">
+							<label>Full Name</label>
+							<input type="text" [value]="getFullName(selectedAccountProfile)" readonly />
+						</div>
+						<div class="account-profile-modal__field">
+							<label>User Type</label>
+							<input type="text" [value]="getProfileDisplayRole(selectedAccountProfile)" readonly />
+						</div>
+						<div class="account-profile-modal__field account-profile-modal__field--wide">
+							<label>Engineer ID</label>
+							<input type="text" [value]="selectedAccountProfile.engineeringID || 'insert engineerID here'" readonly />
+						</div>
+					</div>
+
+					<div class="account-profile-modal__divider"></div>
+
+					<div class="account-profile-modal__lower-grid">
+						<div class="account-profile-modal__left-column">
+							<div class="account-profile-modal__section-title">My Email Address</div>
+							<div class="account-profile-modal__email-card">
+								<div class="account-profile-modal__email-icon" aria-hidden="true">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<rect x="3" y="5" width="18" height="14" rx="3"></rect>
+										<path d="M3 7l9 6 9-6"></path>
+									</svg>
+								</div>
+								<div class="account-profile-modal__email-copy">
+									<strong>{{ selectedAccountProfile.email || 'email' }}</strong>
+									<span>{{ formatCreatedAt(selectedAccountProfile.createdAt || null) }}</span>
+								</div>
+							</div>
+
+							<button class="account-profile-modal__advanced-toggle" type="button" (click)="toggleAccountProfileAdvancedOptions($event)">
+								<span>Advanced Options</span>
+								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+									<path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"></path>
+								</svg>
+							</button>
+
+							<div class="account-profile-modal__advanced" *ngIf="accountProfileAdvancedOptionsOpen">
+								<div class="account-profile-modal__advanced-item">
+									<span>First Name</span>
+									<strong>{{ selectedAccountProfile.firstName || 'N/A' }}</strong>
+								</div>
+								<div class="account-profile-modal__advanced-item">
+									<span>Last Name</span>
+									<strong>{{ selectedAccountProfile.lastName || 'N/A' }}</strong>
+								</div>
+								<div class="account-profile-modal__advanced-item">
+									<span>User ID</span>
+									<strong>{{ selectedAccountProfile.userID || selectedAccountProfile.id || 'N/A' }}</strong>
+								</div>
+								<div class="account-profile-modal__advanced-item">
+									<span>Role</span>
+									<strong>{{ selectedAccountProfile.role || 'N/A' }}</strong>
+								</div>
+								<div class="account-profile-modal__advanced-item">
+									<span>Admin</span>
+									<strong>{{ selectedAccountProfile.isAdmin ? 'Yes' : 'No' }}</strong>
+								</div>
+							</div>
+						</div>
+
+						<div class="account-profile-modal__center-column">
+							<button class="account-profile-modal__tile" type="button" (click)="openSessionsFromSelectedAccountProfile($event)">
+								<div class="account-profile-modal__tile-icon" aria-hidden="true">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M4 19h16"></path>
+										<path d="M4 16h16V4H4z"></path>
+										<path d="M8 12l3-3 3 2 4-5"></path>
+									</svg>
+								</div>
+								<div class="account-profile-modal__tile-copy">
+									<strong>User Sessions</strong>
+									<span>View and manage user sessions</span>
+								</div>
+								<svg class="account-profile-modal__tile-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+									<path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"></path>
+								</svg>
+							</button>
+
+							<button class="account-profile-modal__tile" type="button" (click)="openOfficeLocationFromSelectedAccountProfile($event)">
+								<div class="account-profile-modal__tile-icon account-profile-modal__tile-icon--orange" aria-hidden="true">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M12 21s6-4.35 6-10a6 6 0 1 0-12 0c0 5.65 6 10 6 10Z"></path>
+										<circle cx="12" cy="11" r="2.2"></circle>
+									</svg>
+								</div>
+								<div class="account-profile-modal__tile-copy">
+									<strong>User Location Markers</strong>
+									<span>View user location markers</span>
+								</div>
+								<svg class="account-profile-modal__tile-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+									<path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"></path>
+								</svg>
+							</button>
+						</div>
+
+						<div class="account-profile-modal__right-column">
+							<div class="account-profile-modal__section-title">Created At</div>
+							<div class="account-profile-modal__created-card">
+								<div class="account-profile-modal__created-icon" aria-hidden="true">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<rect x="3" y="4" width="18" height="17" rx="3"></rect>
+										<path d="M8 2v4M16 2v4M3 9h18"></path>
+									</svg>
+								</div>
+								<div class="account-profile-modal__created-copy">
+									<strong>{{ formatCreatedAt(selectedAccountProfile.createdAt || null) }}</strong>
+									<span>System generated</span>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
 			<ng-container *ngIf="softDeletedUserProfiles$ | async as softDeletedProfiles">
-				<section class="list" *ngIf="activePanel === 'softDeletedAccounts'">
-					<article class="card" *ngFor="let profile of applyFilters(softDeletedProfiles)">
-						<div class="avatar"></div>
-						<div class="card__rows">
-							<p><strong>Full Name:</strong> {{ getFullName(profile) }}</p>
-							<p><strong>Deleted At:</strong> {{ formatCreatedAt(getDeletedAtTime(profile)) }}</p>
-							<p><strong>Email:</strong> {{ profile.email || 'email' }}</p>
+				<section class="account-list" *ngIf="activePanel === 'softDeletedAccounts'">
+					<article
+						class="account-row"
+						*ngFor="let profile of applyFilters(softDeletedProfiles)"
+						[class.is-selected]="selectedAccountProfile?.id === profile.id"
+						(click)="openAccountProfile(profile)"
+						role="button"
+						tabindex="0"
+						(keydown.enter)="openAccountProfile(profile)"
+						(keydown.space)="$event.preventDefault(); openAccountProfile(profile)"
+					>
+						<div class="account-row__avatar account-row__avatar--muted" aria-hidden="true">{{ getProfileInitials(profile) }}</div>
+						<div class="account-row__body">
+							<h3>{{ getFullName(profile) }}</h3>
+							<p>{{ profile.email || 'email' }}</p>
 						</div>
-						<div class="card__actions card__actions--stack">
-							<button class="account-action account-action--recover" type="button" (click)="recoverSoftDeletedProfile(profile, $event)">Recover</button>
-							<button class="account-action account-action--hard" type="button" (click)="openHardDeletePrompt(profile, $event)">Hard Delete</button>
+						<div class="account-row__meta">
+							<span class="account-row__meta-label">Deleted</span>
+							<span class="account-row__meta-value">{{ formatCreatedAt(getDeletedAtTime(profile)) }}</span>
 						</div>
+						<details class="account-row__menu">
+							<summary class="account-row__menu-trigger" aria-label="Open account actions" (click)="$event.stopPropagation()">
+								<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+									<circle cx="12" cy="5" r="1.8"></circle>
+									<circle cx="12" cy="12" r="1.8"></circle>
+									<circle cx="12" cy="19" r="1.8"></circle>
+								</svg>
+							</summary>
+							<div class="account-row__menu-popover">
+								<button class="account-row__menu-item" type="button" (click)="recoverSoftDeletedProfile(profile, $event); $event.stopPropagation()">Recover</button>
+								<button class="account-row__menu-item account-row__menu-item--danger" type="button" (click)="openHardDeletePrompt(profile, $event); $event.stopPropagation()">Hard Delete</button>
+							</div>
+						</details>
 					</article>
 					<p class="empty-state" *ngIf="!applyFilters(softDeletedProfiles).length">No soft deleted accounts found.</p>
 				</section>
@@ -345,6 +613,28 @@
 				</div>
 			</div>
 
+			<div
+				class="session-delete-overlay"
+				*ngIf="sessionDeleteStatus !== 'idle'"
+				(click)="sessionDeleteStatus === 'error' ? closeSessionDeleteProgress() : null"
+				aria-modal="true"
+				role="dialog"
+				aria-label="Session delete progress"
+			>
+				<div class="session-delete-modal" (click)="$event.stopPropagation()">
+					<h3 class="session-delete-modal__title">Deleting Session in Progress</h3>
+
+					<div class="session-delete-modal__spinner-wrap" *ngIf="sessionDeleteStatus === 'loading'">
+						<div class="session-delete-modal__spinner" aria-hidden="true"></div>
+					</div>
+
+					<div class="session-delete-modal__error" *ngIf="sessionDeleteStatus === 'error'">
+						<p>{{ sessionDeleteErrorMessage || 'Deletion failed. Please check the console for details.' }}</p>
+						<button class="session-delete-modal__close" type="button" (click)="closeSessionDeleteProgress()">Close</button>
+					</div>
+				</div>
+			</div>
+
 			<div class="filter-overlay" *ngIf="showFilterModal" (click)="closeFilterModal()" aria-modal="true" role="dialog" aria-label="Filter Accounts">
 				<div class="filter-modal" (click)="$event.stopPropagation()">
 					<h2 class="filter-modal__title">Filter Accounts</h2>
@@ -425,64 +715,6 @@
 		<ng-container *ngIf="sessionImages$ | async as sessions">
 			<!-- Sessions Panel with Sort and List -->
 			<section class="sessions-panel" *ngIf="activePanel === 'sessions'">
-				<!-- Sessions Header with Search and Controls -->
-				<div class="sessions-header">
-					<h2 class="sessions-title">{{ sessionHeaderTitle }}</h2>
-					<div class="sessions-controls">
-						<div class="sessions-search-wrapper">
-							<svg class="sessions-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-								<path d="M11 19C15.4183 19 19 15.4183 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-								<path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-							</svg>
-							<input 
-								type="text" 
-								class="sessions-search-input" 
-								placeholder="Search sessions..."
-								[(ngModel)]="sessionSearchTerm"
-								(input)="onSessionSearchChange($event.target.value)"
-							/>
-						</div>
-						<button 
-							class="sessions-filter-btn" 
-							type="button" 
-							(click)="openSessionFilterOverlay()"
-							title="Filter sessions"
-							aria-label="Filter sessions"
-						>
-							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-								<path d="M3 6h18M7 12h10M9 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-							</svg>
-							Filter
-						</button>
-						<button 
-							class="sessions-sort-btn" 
-							(click)="showSortOverlay()" 
-							type="button" 
-							title="Sort sessions" 
-							aria-label="Sort sessions"
-						>
-							<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-								<path d="M5 3v14M15 3v14M5 9h10M5 14h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-							</svg>
-							Sort: Most Recent
-						</button>
-						<button 
-							class="sessions-user-filter-btn" 
-							(click)="openSessionUserFilterOverlay()" 
-							type="button" 
-							title="Filter by user"
-							aria-label="Filter by user"
-							[class.is-active]="selectedSessionFilterUser !== null"
-						>
-							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-								<path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" stroke="currentColor" stroke-width="1.5" fill="currentColor"/>
-							</svg>
-							{{ getSessionUserFilterLabel() }}
-							<span *ngIf="selectedSessionFilterUser !== null" class="filter-clear-badge" (click)="clearSessionUserFilter(); $event.stopPropagation()">✕</span>
-						</button>
-					</div>
-				</div>
-
 				<!-- Sort Overlay Menu -->
 				<div *ngIf="isSortOverlayOpen" class="sort-overlay" (click)="closeSortOverlay()" role="dialog" aria-label="Sort sessions menu">
 					<div class="sort-menu" (click)="$event.stopPropagation()">
@@ -599,24 +831,58 @@
 				</div>
 
 				<!-- Sessions Grid -->
-				<div class="sessions-grid">
+				<div class="sessions-grid" (scroll)="handleSessionsGridScroll()">
 					<article 
 						class="session-card" 
 						*ngFor="let session of getFilteredAndSearchedSessions(filteredSessions(sessions))"
 						[class.is-selected]="selectedSession?.id === session.id"
+							[class.is-menu-open]="isSessionCardMenuOpen(session)"
 						(click)="setSelectedSession(session)"
 						role="button"
 						tabindex="0"
 					>
-						<div class="session-card__avatar" [style.backgroundImage]="getSessionAvatarImage(session)"></div>
-						<div class="session-card__content">
-							<h3 class="session-card__name">{{ getSessionName(session) }}</h3>
-							<p class="session-card__date">{{ getSessionCreatedAt(session) }}</p>
-							<p class="session-card__creator">{{ getSessionCreatedBy(session) }}</p>
+						<div class="session-card__preview">
+							<!-- <div class="session-card__avatar" [style.backgroundImage]="getSessionAvatarImage(session)"></div> -->
+							<div class="session-card__preview-badge" aria-hidden="true">
+								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+									<path d="M4 6.5C4 5.12 5.12 4 6.5 4H11l2 2h4.5C18.88 6 20 7.12 20 8.5v9C20 18.88 18.88 20 17.5 20h-11C5.12 20 4 18.88 4 17.5v-11Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+								</svg>
+								<span>{{ (session.imageKeys?.length || session.imageUrls?.length || session.images?.length || 0) }} items</span>
+							</div>
 						</div>
-						<button class="session-card__continue-btn" type="button" (click)="setSelectedSession(session); $event.stopPropagation()">
-							Continue →
-						</button>
+						<div class="session-card__content">
+							<div class="session-card__header">
+								<div class="session-card__title-group">
+									<h3 class="session-card__name">{{ getSessionName(session) }}</h3>
+									<span class="session-card__arrow" aria-hidden="true">
+										<img class="session-card__arrow-icon" src="/images/right-arrow.png" alt="" />
+									</span>
+								</div>
+								<button
+									class="session-card__menu session-card__menu-button"
+									type="button"
+									aria-label="Session options"
+									(click)="toggleSessionCardMenu(session, $event)"
+								>
+									⋮
+								</button>
+							</div>
+							<div class="session-card__footer">
+								<div class="session-card__meta">
+									<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+										<path d="M7 2v3M17 2v3M3.5 9h17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+										<rect x="3.5" y="5" width="17" height="15.5" rx="3" stroke="currentColor" stroke-width="1.8"/>
+									</svg>
+									<span>{{ getSessionCreatedAt(session) }}</span>
+								</div>
+								<div class="session-card__meta">
+									<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+										<path d="M4 6.5C4 5.12 5.12 4 6.5 4H11l2 2h4.5C18.88 6 20 7.12 20 8.5v9C20 18.88 18.88 20 17.5 20h-11C5.12 20 4 18.88 4 17.5v-11Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+									</svg>
+									<span>{{ (session.imageKeys?.length || session.imageUrls?.length || session.images?.length || 0) }} items</span>
+								</div>
+							</div>
+						</div>
 					</article>
 
 					<!-- Empty State -->
@@ -850,7 +1116,12 @@
 					</div>
 				</div>
 
-				<div class="gallery-grid" *ngIf="getFilteredAndSortedGalleryImages(galleryImages).length > 0; else noGalleryImages">
+				<!-- Loading Spinner -->
+				<div class="gallery-loading" *ngIf="isLoadingGalleryImages">
+					<div class="gallery-spinner"></div>
+				</div>
+
+				<div class="gallery-grid" *ngIf="!isLoadingGalleryImages && getFilteredAndSortedGalleryImages(galleryImages).length > 0; else noGalleryImages">
 					<article class="gallery-card" *ngFor="let image of getFilteredAndSortedGalleryImages(galleryImages)">
 						<div class="gallery-card__image" [style.backgroundImage]="'url(' + image.original + ')'"></div>
 						<div class="gallery-card__overlay" (click)="openGalleryImageModal(image, galleryImages, $event)">
@@ -906,7 +1177,7 @@
 							<p style="font-size: 10px; color: #999; word-break: break-all; margin-top: 8px;">
 								DEBUG MODE: {{ galleryImageDisplayMode }}<br>
 								FILE: {{ selectedGalleryImage?.filename?.substring(0, 50) }}<br>
-								URL: {{ getGalleryImageUrl()?.substring(0, 50) }}...
+								URL: {{ getGalleryImageUrl().substring(0, 50) }}...
 							</p>
 						</div>
 
@@ -970,3 +1241,7 @@
 		</main>
 	</div>
 </section>
+
+<div class="dashboard__navbar">
+		<app-navbar></app-navbar>
+	</div>

@@ -1,13 +1,48 @@
-<nav class="navbar">
-	<img class="brand" src="/logo/DamageLogo.png" alt="D.A.M.A.G.E. logo" />
+<nav class="navbar" role="navigation">
+	<!-- Not logged in state -->
+	<div *ngIf="!isLoggedIn" class="nav-strip not-logged-in">
+		<img class="brand" src="/logo/DamageLogo.png" alt="D.A.M.A.G.E. logo" />
 
-	<!-- <div class="brand">D.A.M.A.G.E.</div> -->
+		<div class="nav-group">
+			<a class="nav-link" href="#" (click)="goToHome($event)">Home</a>
+			<a class="nav-link" href="#" (click)="goToContact($event)">Contact</a>
+			<a class="nav-link" href="#" (click)="gotoAbout($event)">About</a>
+			<a class="nav-cta" href="#" (click)="goToLogin($event)">Get Started</a>
+		</div>
+	</div>
 
-	<div class="nav-group">
-		<a class="nav-link" href="#">Home</a>
-		<a class="nav-link" href="#">Contact</a>
-		<a class="nav-link" href="#" (click)="goToUserDashboard($event)" >Features</a>
-		<a class="nav-cta" href="#" (click)="goToLogin($event)">Get Started</a>
-		<div class="avatar" aria-label="User profile"></div>
+	<!-- Logged in state -->
+	<div *ngIf="isLoggedIn" class="nav-strip logged-in">
+		<img class="brand" src="/logo/DamageLogo.png" alt="D.A.M.A.G.E. logo" />
+
+		<div class="nav-right">
+			<button class="menu-btn" aria-label="Open navigation" (click)="goToUserDashboardAdmin2($event)">⟨≡</button>
+
+			<div class="user-menu-container">
+				<div class="user-area" (click)="toggleUserMenu($event)" role="button" aria-haspopup="true" [attr.aria-expanded]="showUserMenu">
+					<div class="avatar initials">{{user.initials}}</div>
+					<div class="user-text">
+						<div class="name">{{user.displayName}}</div>
+						<div class="role">{{user.role}}</div>
+					</div>
+					<div class="chev">▾</div>
+				</div>
+
+				<!-- User Dropdown Menu -->
+				<div class="user-menu" role="menu" [class.is-open]="showUserMenu" [attr.aria-hidden]="!showUserMenu" (click)="$event.stopPropagation()">
+					<button type="button" class="menu-item profile-btn" (click)="goToProfilePage($event)">
+						<span class="menu-item__icon" aria-hidden="true">↪</span>
+						<span class="menu-item__text">Profile</span>
+					</button>
+
+					<div class="menu-divider" aria-hidden="true"></div>
+
+					<button type="button" class="menu-item logout-btn" (click)="logout($event)">
+						<span class="menu-item__icon" aria-hidden="true">↪</span>
+						<span class="menu-item__text">Logout</span>
+					</button>
+				</div>
+			</div>
+		</div>
 	</div>
 </nav>

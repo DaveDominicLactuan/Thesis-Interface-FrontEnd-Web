@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { Auth3Service } from '../../services/auth3';
 import { RegistrationMapCoordinates } from '../../components/registration-leaflet-map/registration-leaflet-map';
 
-type AccountType = 'individual' | 'business';
+type AccountType = 'user' | 'engineer';
 
 @Component({
   selector: 'app-registration-page',
@@ -12,7 +12,7 @@ type AccountType = 'individual' | 'business';
   styleUrl: './registration-page.scss',
 })
 export class RegistrationPage {
-  selectedAccountType: AccountType = 'individual';
+  selectedAccountType: AccountType = 'user';
   selectedRole: 'engineer' | 'user' = 'user';
   currentStep: number = 0;
   isRegistering: boolean = false;
@@ -42,6 +42,7 @@ export class RegistrationPage {
 
   selectAccount(type: AccountType): void {
     this.selectedAccountType = type;
+    this.selectedRole = type;
     this.clearMessages();
     this.currentStep = 1;
   }
@@ -68,7 +69,11 @@ export class RegistrationPage {
       return;
     }
 
-    if (this.currentStep < 3) {
+    if (this.currentStep === 3 && !this.validateStep3()) {
+      return;
+    }
+
+    if (this.currentStep < 4) {
       this.currentStep++;
     }
   }
@@ -246,7 +251,7 @@ export class RegistrationPage {
       return this.setError('Last name is required.');
     }
 
-    if (!this.engineerId.trim()) {
+    if (this.selectedAccountType === 'engineer' && !this.engineerId.trim()) {
       return this.setError('PRC / Engineer ID is required.');
     }
 
@@ -267,6 +272,10 @@ export class RegistrationPage {
     }
 
     return true;
+  }
+
+  isStep(step: number): boolean {
+    return this.currentStep === step;
   }
 
   private isValidEmail(value: string): boolean {

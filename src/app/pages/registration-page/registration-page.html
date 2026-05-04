@@ -7,7 +7,7 @@
     <div class="left-panel">
       <div
         class="left-panel__placeholder"
-        [class.left-panel__placeholder--shifted]="currentStep === 1 || currentStep === 2 || currentStep === 3"
+        [class.left-panel__placeholder--shifted]="currentStep === 1 || currentStep === 2 || currentStep === 3 || currentStep === 4"
         aria-hidden="true"
       ></div>
     </div>
@@ -18,6 +18,7 @@
         [class.right-panel__content--step1]="currentStep === 1"
         [class.right-panel__content--step2]="currentStep === 2"
         [class.right-panel__content--step3]="currentStep === 3"
+        [class.right-panel__content--step4]="currentStep === 4"
       >
         <div class="registration-alert registration-alert--error" *ngIf="registrationError">
           {{ registrationError }}
@@ -34,8 +35,8 @@
           <button
             type="button"
             class="account-card"
-            [class.account-card--active]="selectedAccountType === 'individual'"
-            (click)="selectAccount('individual')"
+            [class.account-card--active]="selectedAccountType === 'user'"
+            (click)="selectAccount('user')"
           >
             <svg class="account-card__icon" viewBox="0 0 64 64" aria-hidden="true">
               <path d="M32 5L54 20L46 54H18L10 20L32 5Z" fill="#2f73d6"></path>
@@ -44,7 +45,7 @@
             </svg>
 
             <span class="account-card__details">
-              <span class="account-card__title">Individual</span>
+              <span class="account-card__title">User</span>
               <span class="account-card__description">Personal account to manage all you activities.</span>
             </span>
 
@@ -52,7 +53,7 @@
               class="account-card__arrow"
               viewBox="0 0 24 24"
               aria-hidden="true"
-              *ngIf="selectedAccountType === 'individual'"
+              *ngIf="selectedAccountType === 'user'"
             >
               <path d="M8 5L15 12L8 19" fill="none" stroke="#2f73d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
             </svg>
@@ -61,8 +62,8 @@
           <button
             type="button"
             class="account-card"
-            [class.account-card--active]="selectedAccountType === 'business'"
-            (click)="selectAccount('business')"
+            [class.account-card--active]="selectedAccountType === 'engineer'"
+            (click)="selectAccount('engineer')"
           >
             <svg class="account-card__icon" viewBox="0 0 64 64" aria-hidden="true">
               <path d="M32 5L54 20L46 54H18L10 20L32 5Z" fill="none" stroke="#2f73d6" stroke-width="2"></path>
@@ -71,7 +72,7 @@
             </svg>
 
             <span class="account-card__details">
-              <span class="account-card__title">Business</span>
+              <span class="account-card__title">Engineer</span>
               <span class="account-card__description">Own or belong to a company, this is for you.</span>
             </span>
 
@@ -79,7 +80,7 @@
               class="account-card__arrow"
               viewBox="0 0 24 24"
               aria-hidden="true"
-              *ngIf="selectedAccountType === 'business'"
+              *ngIf="selectedAccountType === 'engineer'"
             >
               <path d="M8 5L15 12L8 19" fill="none" stroke="#2f73d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
             </svg>
@@ -88,21 +89,26 @@
 
         <!-- Step 1: Account credentials -->
         <ng-container *ngIf="currentStep === 1">
-          <div class="step-header">
-            <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
-            <div class="step-indicator">
-              <span class="step-indicator__number">STEP 01/04</span>
-              <span class="step-indicator__label">Personal Info.</span>
+          <div class="step-1-card">
+            <div class="step-1-header">
+              <button type="button" class="step-back-btn" (click)="goBack()">
+                <svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20">
+                  <path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"></path>
+                </svg>
+                Back
+              </button>
+              <h2 class="step-1-title">Step 1 of 3 – Create your account</h2>
+              <div class="progress-indicator" [ngClass]="'progress-indicator--step' + currentStep">
+                <span class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1">1</span>
+                <span class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2">2</span>
+                <span class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3">3</span>
+                <span class="progress-dot" [class.progress-dot--active]="isStep(4)" aria-label="Step 4">4</span>
+              </div>
             </div>
-          </div>
 
-          <div class="step-form-container">
-            <h2 class="step-form__title">
-              Register {{ selectedAccountType === 'individual' ? 'Individual' : 'Business' }} Account!
-            </h2>
-            <p class="step-form__subtitle">For the purpose of industry regulation, your details are required.</p>
+            <div class="step-form-container">
 
-            <form (ngSubmit)="proceedToNextStep()" #step1Form="ngForm">
+              <form (ngSubmit)="proceedToNextStep()" #step1Form="ngForm">
               <div class="form-field">
                 <label class="form-field__label" for="email">Email address*</label>
                 <input
@@ -153,24 +159,33 @@
               </div>
 
               <button type="submit" class="register-btn" [disabled]="isRegistering">Proceed to next step</button>
+              <!-- <p class="step-form__help-text">Don't worry, you can do this later.</p> -->
             </form>
+            </div>
           </div>
         </ng-container>
 
         <!-- Step 2: Personal information -->
         <ng-container *ngIf="currentStep === 2">
-          <div class="step-header">
-            <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
-            <div class="step-indicator">
-              <span class="step-indicator__number">STEP 02/04</span>
-              <span class="step-indicator__label">Personal Info.</span>
+          <div class="step-2-card">
+            <div class="step-header">
+              <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
+              <div class="step-indicator">
+                <span class="step-indicator__number">STEP 02/04</span>
+                <span class="step-indicator__label">Personal Info.</span>
+              </div>
             </div>
-          </div>
 
-          <div class="step-form-container">
+            <div class="step-form-container">
             <h2 class="step-form__title">
-              Register {{ selectedAccountType === 'individual' ? 'Individual' : 'Business' }} Account!
+              Register {{ selectedAccountType === 'user' ? 'User' : 'Engineer' }} Account!
             </h2>
+            <div class="progress-indicator" [ngClass]="'progress-indicator--step' + currentStep">
+              <span class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1">1</span>
+              <span class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2">2</span>
+              <span class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3">3</span>
+              <span class="progress-dot" [class.progress-dot--active]="isStep(4)" aria-label="Step 4">4</span>
+            </div>
             <p class="step-form__subtitle">For the purpose of industry regulation, your details are required.</p>
 
             <form (ngSubmit)="proceedToNextStep()" #step2Form="ngForm">
@@ -200,7 +215,7 @@
                 />
               </div>
 
-              <div class="form-field">
+              <div class="form-field" *ngIf="selectedAccountType === 'engineer'">
                 <label class="form-field__label" for="engineerId">PRC* / Engineer ID</label>
                 <input
                   id="engineerId"
@@ -215,21 +230,29 @@
 
               <button type="submit" class="register-btn" [disabled]="isRegistering">Proceed to next step</button>
             </form>
+            </div>
           </div>
         </ng-container>
 
         <!-- Step 3: Contact and location -->
         <ng-container *ngIf="currentStep === 3">
-          <div class="step-header">
-            <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
-            <div class="step-indicator">
-              <span class="step-indicator__number">STEP 03/04</span>
-              <span class="step-indicator__label">Personal Info.</span>
+          <div class="step-3-card">
+            <div class="step-header">
+              <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
+              <div class="step-indicator">
+                <span class="step-indicator__number">STEP 03/04</span>
+                <span class="step-indicator__label">Personal Info.</span>
+              </div>
             </div>
-          </div>
 
-          <div class="step-form-container">
+            <div class="step-form-container">
             <h2 class="step-form__title">Complete Your Profile!</h2>
+            <div class="progress-indicator" [ngClass]="'progress-indicator--step' + currentStep">
+              <span class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1">1</span>
+              <span class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2">2</span>
+              <span class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3">3</span>
+              <span class="progress-dot" [class.progress-dot--active]="isStep(4)" aria-label="Step 4">4</span>
+            </div>
             <p class="step-form__subtitle">For the purpose of industry regulation, your details are required.</p>
 
             <form (ngSubmit)="onRegister()" #step3Form="ngForm">
@@ -283,10 +306,79 @@
                 </p>
               </div>
 
-              <button type="submit" class="register-btn" [disabled]="isRegistering">
-                {{ isRegistering ? 'Creating account...' : 'Create account' }}
+              <button type="button" class="register-btn" (click)="proceedToNextStep()" [disabled]="isRegistering">
+                Proceed to next step
               </button>
             </form>
+            </div>
+          </div>
+        </ng-container>
+
+        <!-- Step 4: Review and confirmation -->
+        <ng-container *ngIf="currentStep === 4">
+          <div class="step-4-card">
+            <div class="step-header">
+              <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
+              <div class="step-indicator">
+                <span class="step-indicator__number">STEP 04/04</span>
+                <span class="step-indicator__label">Review</span>
+              </div>
+            </div>
+
+            <div class="step-form-container">
+            <h2 class="step-form__title">Review Your Information</h2>
+            <div class="progress-indicator" [ngClass]="'progress-indicator--step' + currentStep">
+              <span class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1">1</span>
+              <span class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2">2</span>
+              <span class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3">3</span>
+              <span class="progress-dot" [class.progress-dot--active]="isStep(4)" aria-label="Step 4">4</span>
+            </div>
+            <p class="step-form__subtitle">Please review your details below before completing your registration.</p>
+
+            <div class="review-section">
+              <h3 class="review-section__title">Account Details</h3>
+              <div class="review-field">
+                <span class="review-field__label">Email Address:</span>
+                <span class="review-field__value">{{ email }}</span>
+              </div>
+            </div>
+
+            <div class="review-section">
+              <h3 class="review-section__title">Personal Information</h3>
+              <div class="review-field">
+                <span class="review-field__label">First Name:</span>
+                <span class="review-field__value">{{ firstName }}</span>
+              </div>
+              <div class="review-field">
+                <span class="review-field__label">Last Name:</span>
+                <span class="review-field__value">{{ lastName }}</span>
+              </div>
+              <div class="review-field">
+                <span class="review-field__label">PRC / Engineer ID:</span>
+                <span class="review-field__value">{{ engineerId }}</span>
+              </div>
+            </div>
+
+            <div class="review-section">
+              <h3 class="review-section__title">Contact & Location</h3>
+              <div class="review-field">
+                <span class="review-field__label">Phone Number:</span>
+                <span class="review-field__value">{{ phoneNumber }}</span>
+              </div>
+              <div class="review-field">
+                <span class="review-field__label">Office Address:</span>
+                <span class="review-field__value">{{ officeAddress }}</span>
+              </div>
+              <div class="review-field" *ngIf="officeLocation">
+                <span class="review-field__label">Office Coordinates:</span>
+                <span class="review-field__value">{{ officeLocation.latitude | number: '1.6-6' }}, {{ officeLocation.longitude | number: '1.6-6' }}</span>
+              </div>
+            </div>
+
+            <button type="button" class="register-btn" (click)="onRegister()" [disabled]="isRegistering">
+              {{ isRegistering ? 'Creating account...' : 'Create account' }}
+            </button>
+            </div>
           </div>
         </ng-container>
 

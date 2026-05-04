@@ -1,0 +1,178 @@
+<section class="contact">
+  <div class="contact__navbar">
+    <app-navbar></app-navbar>
+  </div>
+
+  <div class="contact-container">
+  <div class="contact-left">
+    <div class="contact-info-section">
+      <h1 class="contact-title">Contact Information</h1>
+      <p class="contact-subtitle">Say something to start a live chat!</p>
+
+      <div class="info-item">
+        <svg class="info-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+        </svg>
+        <span class="info-text">+1012 3456 789</span>
+      </div>
+
+      <div class="info-item">
+        <svg class="info-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+          <polyline points="22,6 12,13 2,6"></polyline>
+        </svg>
+        <span class="info-text">demo@gmail.com</span>
+      </div>
+
+      <div class="info-item">
+        <svg class="info-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+          <circle cx="12" cy="10" r="3"></circle>
+        </svg>
+        <span class="info-text">132 Dartmouth Street Boston,<br>Massachusetts 02156 United States</span>
+      </div>
+    </div>
+
+    <div class="social-links">
+      <a href="#" class="social-icon">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M23 3a10.9 10.9 0 01-3.14 1.53 4.48 4.48 0 00-7.86 3v1A10.66 10.66 0 013 4s-4 9 5 13a11.64 11.64 0 01-7 2s9 5 20 5a9.5 9.5 0 00-9-5.5c4.75 2.25 10 2.25 10 2.25"></path>
+        </svg>
+      </a>
+      <a href="#" class="social-icon">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+          <path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37Z" fill="black"></path>
+          <circle cx="17.5" cy="6.5" r="1.5" fill="black"></circle>
+        </svg>
+      </a>
+      <a href="#" class="social-icon">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-2-2 2 2 0 00-2 2v7h-4v-7a6 6 0 016-6zM2 9h4v12H2z"></path>
+          <circle cx="4" cy="4" r="2"></circle>
+        </svg>
+      </a>
+    </div>
+
+    <div class="decorative-circle"></div>
+  </div>
+
+  <div class="contact-right">
+    <form class="contact-form" [formGroup]="contactForm" (ngSubmit)="onSubmit()">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="firstName">First Name</label>
+          <input 
+            type="text" 
+            id="firstName" 
+            formControlName="firstName" 
+            placeholder="I"
+          >
+        </div>
+        <div class="form-group">
+          <label for="lastName">Last Name</label>
+          <input 
+            type="text" 
+            id="lastName" 
+            formControlName="lastName" 
+            placeholder="Doe"
+          >
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group full-width">
+          <label for="email">Email</label>
+          <input 
+            type="email" 
+            id="email" 
+            formControlName="email" 
+            placeholder="your@email.com"
+          >
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group full-width">
+          <label for="phone">Phone Number</label>
+          <input 
+            type="tel" 
+            id="phone" 
+            formControlName="phone" 
+            placeholder="+1 012 3456 789"
+          >
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group full-width">
+          <label>Select Subject?</label>
+          <div class="radio-group">
+            <div class="radio-item">
+              <input 
+                type="radio" 
+                id="subject1" 
+                name="subject" 
+                value="general" 
+                formControlName="subject"
+                checked
+              >
+              <label for="subject1">General Inquiry</label>
+            </div>
+            <div class="radio-item">
+              <input 
+                type="radio" 
+                id="subject2" 
+                name="subject" 
+                value="support" 
+                formControlName="subject"
+              >
+              <label for="subject2">Support</label>
+            </div>
+            <div class="radio-item">
+              <input 
+                type="radio" 
+                id="subject3" 
+                name="subject" 
+                value="feedback" 
+                formControlName="subject"
+              >
+              <label for="subject3">Feedback</label>
+            </div>
+            <div class="radio-item">
+              <input 
+                type="radio" 
+                id="subject4" 
+                name="subject" 
+                value="other" 
+                formControlName="subject"
+              >
+              <label for="subject4">Other</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group full-width">
+          <label for="message">Message</label>
+          <textarea 
+            id="message" 
+            formControlName="message" 
+            placeholder="Write your message.."
+            rows="6"
+          ></textarea>
+        </div>
+      </div>
+
+      <button type="submit" class="submit-button">Send Message</button>
+    </form>
+
+    <div class="decorative-plane">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72"></path>
+      </svg>
+    </div>
+  </div>
+  </div>
+</section>

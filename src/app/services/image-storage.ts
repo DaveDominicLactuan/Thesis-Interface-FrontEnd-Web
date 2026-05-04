@@ -4,8 +4,10 @@ import { Auth, User } from '@angular/fire/auth';
 import { Observable, BehaviorSubject, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
 import { Timestamp } from 'firebase/firestore';
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command, CopyObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { fromCognitoIdentityPool } from '@aws-sdk/credential-providers';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
 
 // Image object stored in a session
 export interface StoredImage {
@@ -67,6 +69,11 @@ export class ImageStorage {
   // In-memory storage for images and sessions
   private images: Map<string, StoredImage> = new Map();
   private sessions: ImageSession[] = [];
+  fullScreenImageKey: string | null = null; // Track the key!
+  showDeleteConfirm: boolean = false;
+  isDeleting: boolean = false;
+
+
   
   // Counter map to track image number per session
   private imageCounterPerSession: Map<string, number> = new Map();
@@ -1152,4 +1159,90 @@ export class ImageStorage {
     this.currentImage$.next(null);
     this.sessionImages$.next([]);
   }
+
+  //S3 logic/behavior 
+
+  /**
+   * Fetches metadata and a secure URL for a specific S3 Key
+   */
+  async fetchSpecificImage(key: string) {
+    try {
+      // 1. Get the Metadata (Size, Content Type, Dates)
+      const headCommand = new HeadObjectCommand({ Bucket: this.bucketName, Key: key });
+      const metadata = await this.s3Client.send(headCommand);
+
+      // 2. Get the Secure Display URL
+      const getCommand = new GetObjectCommand({ Bucket: this.bucketName, Key: key });
+      const url = await getSignedUrl(this.s3Client, getCommand, { expiresIn: 3600 });
+
+      // Print success to console as requested!
+      console.log(`✅ Success! Found image: ${key}`);
+
+      return {
+        url: url,
+        details: {
+          key: key,
+          contentType: metadata.ContentType,
+          sizeBytes: metadata.ContentLength,
+          lastModified: metadata.LastModified
+        }
+      };
+    } catch (error) {
+      console.error(`❌ Could not find image with key: ${key}`, error);
+      throw error;
+    }
+  }
+
+   async executeDelete() {
+    if (!this.fullScreenImageKey) return;
+
+    console.log(`🗑️ UI [START]: Initiating delete sequence for: ${this.fullScreenImageKey}`);
+    this.isDeleting = true;
+
+    try {
+      console.log(`⏳ UI: Awaiting response from S3 service...`);
+      const result = await this.deleteFile(this.fullScreenImageKey);
+
+      if (result && result.success) {
+        console.log(`✅ UI [SUCCESS]: File deleted from S3.`);
+        
+        this.showDeleteConfirm = false;
+        // this.closeImage();
+        
+        console.log(`🔄 UI: Refreshing gallery to remove deleted item...`);
+        // await this.loadGallery();
+      } else {
+        console.warn(`⚠️ UI [WARNING]: S3 service returned failure. File may not be deleted.`);
+      }
+    } catch (error) {
+      console.error(`❌ UI [ERROR]: Exception caught during component delete execution!`, error);
+    } finally {
+      this.isDeleting = false;
+      console.log(`🛑 UI [END]: Delete sequence complete.`);
+    }
+  }
+
+   // Add this function inside your S3 Service class
+async deleteFile(key: string): Promise<{ success: boolean }> {
+  console.log(`🌐 S3 Service [START]: Preparing to delete key: ${key}`);
+  
+  try {
+    const command = new DeleteObjectCommand({
+      Bucket: 'my-angular-test-bucket-12345', // Use your dynamic bucket variable if you have one
+      Key: key
+    });
+
+    console.log(`🌐 S3 Service: Sending DeleteObjectCommand to AWS...`);
+    await this.s3Client.send(command);
+    
+    // AWS S3 DeleteObject usually returns a 204 No Content on success
+    console.log(`🌐 S3 Service [SUCCESS]: AWS confirmed deletion of ${key}`);
+    return { success: true };
+
+  } catch (error) {
+    console.error(`🌐 S3 Service [ERROR]: AWS rejected deletion of ${key}`, error);
+    return { success: false };
+  }
+}
+
 }

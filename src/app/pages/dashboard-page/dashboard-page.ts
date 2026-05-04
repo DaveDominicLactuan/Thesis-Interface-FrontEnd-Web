@@ -1,5 +1,6 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
-import { Firestore, collection, collectionData, deleteDoc, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from '@angular/fire/firestore';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, Inject, Injector, runInInjectionContext } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Firestore, collection, collectionData, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from '@angular/fire/firestore';
 import { Observable, map, of, tap, from, switchMap } from 'rxjs';
 import { Timestamp } from 'firebase/firestore';
 import { Auth3Service } from '../../services/auth3';
@@ -14,6 +15,7 @@ type UserProfile = {
   email?: string;
   engineeringID?: string;
   role?: string;
+  isAdmin?: boolean | string;
   createdAt?: Timestamp | Date | string | null;
   status?: boolean | string;
   isSoftDeleted?: boolean;
@@ -33,6 +35,7 @@ type PendingAccount = {
 type SessionImage = {
   id?: string;
   name?: string;
+  imageKeys?: string[];
   createdAt?: Timestamp | Date | string | null;
   createdBy?: string;
   userId?: string;
@@ -55,6 +58,14 @@ type SessionImageAsset = {
   imageUrls?: string[];
   images?: string[];
   originalUrl?: string;
+  storagePath?: string;
+  storageUrl?: string;
+  originalS3Url?: string;
+  originalS3Key?: string;
+  withBoxesStoragePath?: string;
+  withBoxesStorageUrl?: string;
+  withBoxesS3Url?: string;
+  withBoxesS3Key?: string;
 };
 
 type UserOfficeLocationMarkerPayload = {
@@ -81,23 +92,29 @@ type UserOfficeLocationMarker = UserOfficeLocationMarkerPayload & {
   templateUrl: './dashboard-page.html',
   styleUrl: './dashboard-page.scss',
 })
-export class DashboardPage implements OnInit {
+export class DashboardPage implements OnInit, OnDestroy {
   activePanel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'officeLocation' | 'network' | 'allSessionImages' = 'accounts';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   isOfficeAdmin = false;
   currentUserId: string | null = null;
+  isLoggedIn = false;
   userProfile: any = null;
+  private latestUserProfiles: UserProfile[] = [];
   userProfiles$: Observable<UserProfile[]>;
   activeUserProfiles$: Observable<UserProfile[]> = of([]);
   softDeletedUserProfiles$: Observable<UserProfile[]> = of([]);
   pendingAccounts$: Observable<PendingAccount[]>;
-  sessionImages$: Observable<SessionImage[]>;
-  sessionAssets$: Observable<SessionImageAsset[]>;
+  sessionImages$!: Observable<SessionImage[]>;
+  sessionAssets$!: Observable<SessionImageAsset[]>;
   userGalleryImages$: Observable<StoredImage[]> = of([]);
   officeMarkers$: Observable<UserOfficeLocationMarker[]> = of([]);
   selectedSession: SessionImage | null = null;
   selectedPendingAccount: PendingAccount | null = null;
+  selectedAccountProfile: UserProfile | null = null;
+  selectedAccountProfileUserId: string | null = null;
+  showAccountProfileModal = false;
+  accountProfileAdvancedOptionsOpen = false;
   showAddOfficeModal = false;
   showHardDeletePrompt = false;
   hardDeleteConfirmed = false;
@@ -169,6 +186,15 @@ export class DashboardPage implements OnInit {
     userId: ''
   };
   selectedSessionFilterUser: UserProfile | null = null;
+  openSessionMenuId: string | null = null;
+  sessionDeleteStatus: 'idle' | 'loading' | 'error' = 'idle';
+  sessionDeleteErrorMessage = '';
+  private sessionMenuElement: HTMLElement | null = null;
+  private sessionMenuAnchorElement: HTMLElement | null = null;
+  private sessionMenuCleanupFns: Array<() => void> = [];
+  private readonly sessionMenuOffset = 10;
+  private readonly sessionMenuMinViewportMargin = 12;
+  private readonly sessionMenuWidth = 310;
 
   // Gallery image viewer modal state
   showGalleryImageModal = false;
@@ -192,12 +218,24 @@ export class DashboardPage implements OnInit {
     dateTo: ''
   };
   selectedGalleryFilterUser: UserProfile | null = null;
+  isLoadingGalleryImages = false;
 
-  constructor(private firestore: Firestore, private auth3: Auth3Service, private imageStorage: ImageStorage, private cdr: ChangeDetectorRef) {
+  originalDelteS3Key = false;
+  withBoxesDelteS3Key = false;
+
+  constructor(
+    private firestore: Firestore,
+    private auth3: Auth3Service,
+    private imageStorage: ImageStorage,
+    private cdr: ChangeDetectorRef,
+    @Inject(DOCUMENT) private document: Document,
+    private injector: Injector
+  ) {
     const usersRef = collection(this.firestore, 'users');
     this.userProfiles$ = (collectionData(usersRef, { idField: 'id' }) as Observable<UserProfile[]>).pipe(
       tap({
         next: (users) => {
+          this.latestUserProfiles = users || [];
           console.log('[DashboardPage] users collection loaded:', users);
           if (!users.length) {
             console.warn('[DashboardPage] users collection is empty.');
@@ -230,6 +268,14 @@ export class DashboardPage implements OnInit {
       })
     );
 
+    this.initializeSessionStreams();
+  }
+
+  private runInFirestoreContext<T>(operation: () => T): T {
+    return runInInjectionContext(this.injector, operation);
+  }
+
+  private initializeSessionStreams(): void {
     // Load all sessions from global collection (admin view of all sessions)
     const sessionsRef = collection(this.firestore, 'sessionsImages');
     this.sessionImages$ = (collectionData(sessionsRef, { idField: 'id' }) as Observable<SessionImage[]>).pipe(
@@ -280,8 +326,15 @@ export class DashboardPage implements OnInit {
     }
 
     this.currentUserId = this.auth3.getCurrentUser()?.uid ?? null;
+    this.isLoggedIn = !!this.currentUserId;
+    console.log('[DashboardPage] isLoggedIn:', this.isLoggedIn);
     console.log('[DashboardPage] Current User ID:', this.currentUserId);
     this.loadCurrentUserOfficeMarkers();
+  }
+
+  ngOnDestroy(): void {
+    this.closeSessionCardMenu();
+    this.closeAccountProfileModal();
   }
 
   private async isCurrentUserAdmin(): Promise<boolean> {
@@ -347,8 +400,92 @@ export class DashboardPage implements OnInit {
     return fullName || 'Firstname And lastname';
   }
 
+  getProfileInitials(profile: UserProfile | any): string {
+    const firstName = profile?.firstName?.trim()?.[0] || '';
+    const lastName = profile?.lastName?.trim()?.[0] || '';
+    const emailInitial = profile?.email?.trim()?.[0] || '';
+    const initials = `${firstName}${lastName}`.trim() || emailInitial;
+    return initials.toUpperCase() || 'NA';
+  }
+
   getDeletedAtTime(profile: any): Timestamp | Date | string | null | undefined {
     return profile?.softDeletedAt || profile?.createdAt;
+  }
+
+  getProfileDisplayRole(profile: UserProfile | null | undefined): string {
+    if (!profile) {
+      return 'User';
+    }
+
+    const role = profile.role?.trim();
+    if (role) {
+      return role;
+    }
+
+    return profile.isAdmin ? 'Administrator' : 'User';
+  }
+
+  openAccountProfile(profile: UserProfile): void {
+    this.selectedAccountProfile = profile;
+    this.selectedAccountProfileUserId = profile.userID || profile.id || null;
+    this.accountProfileAdvancedOptionsOpen = false;
+    this.showAccountProfileModal = true;
+  }
+
+  closeAccountProfileModal(): void {
+    this.showAccountProfileModal = false;
+    this.accountProfileAdvancedOptionsOpen = false;
+    this.selectedAccountProfile = null;
+    this.selectedAccountProfileUserId = null;
+  }
+
+  private resolveSelectedAccountProfileUser(): UserProfile | null {
+    const userId = this.selectedAccountProfileUserId || this.selectedAccountProfile?.userID || this.selectedAccountProfile?.id || null;
+    if (!userId) {
+      return this.selectedAccountProfile;
+    }
+
+    return this.latestUserProfiles.find((user) => (user.id || user.userID) === userId) || this.selectedAccountProfile || null;
+  }
+
+  openSessionsFromSelectedAccountProfile(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+
+    const selectedUser = this.resolveSelectedAccountProfileUser();
+    const userId = this.selectedAccountProfileUserId || selectedUser?.id || selectedUser?.userID || null;
+
+    if (selectedUser) {
+      this.selectedSessionFilterUser = selectedUser;
+      this.sessionFilters.userId = userId || '';
+
+      this.selectedGalleryFilterUser = selectedUser;
+      this.galleryFilters.userId = userId || '';
+
+      this.selectedOfficeUserId = userId;
+    }
+
+    this.setPanel('sessions');
+  }
+
+  openOfficeLocationFromSelectedAccountProfile(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+
+    const selectedUser = this.resolveSelectedAccountProfileUser();
+    const userId = this.selectedAccountProfileUserId || selectedUser?.id || selectedUser?.userID || null;
+
+    if (userId) {
+      this.selectedOfficeUserId = userId;
+    }
+
+    this.setPanel('officeLocation');
+  }
+
+  toggleAccountProfileAdvancedOptions(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    this.accountProfileAdvancedOptionsOpen = !this.accountProfileAdvancedOptionsOpen;
   }
 
   formatCreatedAt(value: Timestamp | Date | string | null | undefined) {
@@ -701,10 +838,655 @@ export class DashboardPage implements OnInit {
 
   setSelectedSession(session: SessionImage) {
     this.selectedSession = session;
+    this.closeSessionCardMenu();
   }
 
   clearSelectedSession() {
     this.selectedSession = null;
+    this.closeSessionCardMenu();
+  }
+
+  toggleSessionCardMenu(session: SessionImage, event: Event): void {
+    event.stopPropagation();
+    const sessionId = session.id || null;
+    if (!sessionId) {
+      console.log('[DashboardPage] session menu toggle triggered (missing session id):', session);
+      return;
+    }
+
+    if (this.openSessionMenuId === sessionId) {
+      this.closeSessionCardMenu();
+      return;
+    }
+
+    const anchorElement = event.currentTarget as HTMLElement | null;
+    this.openSessionMenuId = sessionId;
+    this.renderSessionCardMenu(session, anchorElement);
+    console.log('[DashboardPage] session menu triggered:', sessionId);
+  }
+
+  isSessionCardMenuOpen(session: SessionImage): boolean {
+    return !!session.id && this.openSessionMenuId === session.id;
+  }
+
+  async onSessionCardMenuAction(action: 'open' | 'delete' | 'info', session: SessionImage, event: Event): Promise<void> {
+    event.stopPropagation();
+    if (action === 'delete') {
+      console.log('[DashboardPage] the session to delete sessionId:', session.id, 'and sessionName:', session.name);
+      this.openSessionDeleteProgress();
+      const deleteSucceeded = await this.logSessionAndAssociatedImagesForDelete(session);
+      if (deleteSucceeded) {
+        this.closeSessionDeleteProgress();
+      }
+    }
+    console.log(`[DashboardPage] session menu action triggered: ${action}`, {
+      sessionId: session.id || null,
+      sessionName: session.name || 'Session Name'
+    });
+    this.closeSessionCardMenu();
+  }
+
+  private async logSessionAndAssociatedImagesForDelete(session: SessionImage): Promise<boolean> {
+    // step 1.1
+    console.log('[DashboardPage] delete action full session object:', session);
+    let sessionDeleteSucceeded = false;
+    let sessionDeleteHadError = false;
+    const registerSessionDeleteError = (message: string, details?: unknown): void => {
+      sessionDeleteHadError = true;
+      if (!this.sessionDeleteErrorMessage) {
+        this.sessionDeleteErrorMessage = message;
+      }
+      console.error(message, details);
+    };
+
+
+    const imageKeys = (session.imageKeys || []).filter((key): key is string => typeof key === 'string' && key.trim().length > 0);
+
+    let foundByKey: SessionImageAsset[] = [];
+
+    if (!imageKeys.length) {
+      console.warn('[DashboardPage] delete action: no imageKeys found on session object. Skipping image/S3 cleanup and deleting the session only.', {
+        sessionId: session.id || null,
+        sessionName: session.name || null,
+      });
+    } else {
+      try {
+        const directDocResults = await Promise.all(
+          imageKeys.map(async (imageKey) => {
+            const userId = session.userId;
+            if (!userId) {
+              console.warn('[DashboardPage] delete action: session.userId is missing, cannot query images collection');
+              return null;
+            }
+
+            const byDocIdSnapshot = await this.runInFirestoreContext(() =>
+              getDoc(doc(this.firestore, 'users', userId, 'images', imageKey))
+            );
+            if (byDocIdSnapshot.exists()) {
+              return { id: byDocIdSnapshot.id, ...byDocIdSnapshot.data() } as SessionImageAsset;
+            }
+
+            const byFilenameSnapshot = await this.runInFirestoreContext(() =>
+              getDocs(query(collection(this.firestore, 'users', userId, 'images'), where('filename', '==', imageKey)))
+            );
+            if (!byFilenameSnapshot.empty) {
+              const firstDoc = byFilenameSnapshot.docs[0];
+              return { id: firstDoc.id, ...firstDoc.data() } as SessionImageAsset;
+            }
+
+            return null;
+          })
+        );
+
+        foundByKey = directDocResults.filter((item): item is SessionImageAsset => !!item);
+      } catch (error) {
+        console.error('[DashboardPage] delete action: failed to fetch images from images collection:', error);
+      }
+    }
+
+    if (imageKeys.length && foundByKey.length > 0) {
+        console.log('[DashboardPage] delete action image objects from images collection (matched by imageKeys):', foundByKey);
+        const extractedS3KeysCollection: Array<{
+          imageId: string | null;
+          filename: string | null;
+          resolvedOriginalS3: { key: string | null; source: string | null };
+          resolvedWithBoxesS3: { key: string | null; source: string | null };
+          extractedS3: {
+            originalS3: string | null;
+            withBoxesS3: string | null;
+          };
+        }> = [];
+
+          const logExtractedS3State = (
+            extractedS3Value: { originalS3: string | null; withBoxesS3: string | null } | null
+          ): void => {
+            console.log('[DashboardPage] delete action extractedS3 value:', extractedS3Value);
+            console.log('[DashboardPage] delete action extractedS3KeysCollection:', extractedS3KeysCollection);
+          };
+
+        for (const image of foundByKey) {
+          const resolvedOriginalS3 = this.resolveSessionAssetS3Key(image, 'original');
+          const resolvedWithBoxesS3 = this.resolveSessionAssetS3Key(image, 'withBoxes');
+          const extractedS3 = {
+            originalS3: resolvedOriginalS3.key,
+            withBoxesS3: resolvedWithBoxesS3.key,
+          };
+
+          console.log('[DashboardPage] delete action resolved S3 key candidates for image:', {
+            imageId: image.id || null,
+            filename: image.filename || image.fileName || image.name || null,
+            original: {
+              stored: image.originalS3Key || null,
+              url: image.originalS3Url || image.originalUrl || image.storageUrl || null,
+              storagePath: image.storagePath || null,
+              resolved: resolvedOriginalS3,
+            },
+            withBoxes: {
+              stored: image.withBoxesS3Key || null,
+              url: image.withBoxesS3Url || image.imageUrl || null,
+              storagePath: image.withBoxesStoragePath || null,
+              resolved: resolvedWithBoxesS3,
+            },
+          });
+
+          extractedS3KeysCollection.push({
+            imageId: image.id || null,
+            filename: image.filename || image.fileName || image.name || null,
+            resolvedOriginalS3,
+            resolvedWithBoxesS3,
+            extractedS3,
+          });
+
+          logExtractedS3State(extractedS3);
+        }
+
+        // step 1.3 - confirm S3 objects before deleting them
+
+        for (const extractedS3KeyItem of extractedS3KeysCollection) {
+          const { filename, extractedS3, resolvedOriginalS3, resolvedWithBoxesS3 } = extractedS3KeyItem;
+          const confirmedS3Keys: string[] = [];
+
+          console.log('[DashboardPage] delete action processing image asset:', {
+            filename,
+            imageId: extractedS3KeyItem.imageId,
+            resolvedOriginalS3,
+            resolvedWithBoxesS3,
+          });
+
+          if (extractedS3.originalS3) {
+            try {
+              console.log('[DashboardPage] delete action originalS3 normalized key before fetch:', {
+                filename,
+                key: extractedS3.originalS3,
+                source: resolvedOriginalS3.source,
+              });
+              const originalResult = await this.imageStorage.fetchSpecificImage(extractedS3.originalS3);
+              console.log('[DashboardPage] delete action originalS3 fetch confirmed:', {
+                filename,
+                key: extractedS3.originalS3,
+                source: resolvedOriginalS3.source,
+                result: originalResult,
+              });
+              confirmedS3Keys.push(extractedS3.originalS3);
+            } catch (error) {
+              registerSessionDeleteError('[DashboardPage] delete action originalS3 fetch failed.', {
+                filename,
+                key: extractedS3.originalS3,
+                source: resolvedOriginalS3.source,
+                error,
+              });
+              console.error('[DashboardPage] delete action originalS3 fetch failed:', {
+                filename,
+                key: extractedS3.originalS3,
+                source: resolvedOriginalS3.source,
+                error,
+              });
+            }
+          } else {
+            console.warn('[DashboardPage] delete action originalS3 missing after resolution:', {
+              filename,
+              resolvedOriginalS3,
+            });
+          }
+
+          if (extractedS3.withBoxesS3) {
+            try {
+              console.log('[DashboardPage] delete action withBoxesS3 normalized key before fetch:', {
+                filename,
+                key: extractedS3.withBoxesS3,
+                source: resolvedWithBoxesS3.source,
+              });
+              const withBoxesResult = await this.imageStorage.fetchSpecificImage(extractedS3.withBoxesS3);
+              console.log('[DashboardPage] delete action withBoxesS3 fetch confirmed:', {
+                filename,
+                key: extractedS3.withBoxesS3,
+                source: resolvedWithBoxesS3.source,
+                result: withBoxesResult,
+              });
+              confirmedS3Keys.push(extractedS3.withBoxesS3);
+            } catch (error) {
+              registerSessionDeleteError('[DashboardPage] delete action withBoxesS3 fetch failed.', {
+                filename,
+                key: extractedS3.withBoxesS3,
+                source: resolvedWithBoxesS3.source,
+                error,
+              });
+              console.error('[DashboardPage] delete action withBoxesS3 fetch failed:', {
+                filename,
+                key: extractedS3.withBoxesS3,
+                source: resolvedWithBoxesS3.source,
+                error,
+              });
+            }
+          } else {
+            console.warn('[DashboardPage] delete action withBoxesS3 missing after resolution:', {
+              filename,
+              resolvedWithBoxesS3,
+            });
+          }
+
+          // step 1.4 - delete confirmed S3 objects and log the result
+          for (const confirmedS3Key of confirmedS3Keys) {
+            try {
+              console.log('[DashboardPage] delete action normalized key before S3 delete:', {
+                filename,
+                key: confirmedS3Key,
+              });
+              const deleteResult = await this.imageStorage.deleteS3Object(confirmedS3Key);
+              if (deleteResult) {
+                console.log('[DashboardPage] delete action S3 delete success:', {
+                  filename,
+                  key: confirmedS3Key,
+                });
+              } else {
+                console.warn('[DashboardPage] delete action S3 delete failed:', {
+                  filename,
+                  key: confirmedS3Key,
+                });
+                registerSessionDeleteError('[DashboardPage] delete action S3 delete failed.', {
+                  filename,
+                  key: confirmedS3Key,
+                });
+              }
+            } catch (error) {
+                registerSessionDeleteError('[DashboardPage] delete action S3 delete error.', {
+                  filename,
+                  key: confirmedS3Key,
+                  error,
+                });
+              console.error('[DashboardPage] delete action S3 delete error:', {
+                filename,
+                key: confirmedS3Key,
+                error,
+              });
+            }
+          }
+
+          // step 1.5 - delete the related image document in Firestore and log the result
+          if (extractedS3KeyItem.imageId) {
+            try {
+              console.log('[DashboardPage] delete action image document id before Firestore delete:', {
+                filename,
+                imageId: extractedS3KeyItem.imageId,
+              });
+              const userId = session.userId;
+              const imageId = extractedS3KeyItem.imageId;
+              if (userId && imageId) {
+                await this.runInFirestoreContext(() =>
+                  deleteDoc(doc(this.firestore, 'users', userId, 'images', imageId))
+                );
+              }
+              console.log('[DashboardPage] delete action Firestore image document deleted:', {
+                imageId: extractedS3KeyItem.imageId,
+                filename,
+              });
+            } catch (error) {
+              registerSessionDeleteError('[DashboardPage] delete action Firestore image document delete failed.', {
+                imageId: extractedS3KeyItem.imageId,
+                filename,
+                error,
+              });
+              console.error('[DashboardPage] delete action Firestore image document delete failed:', {
+                imageId: extractedS3KeyItem.imageId,
+                filename,
+                error,
+              });
+            }
+          } else {
+            console.warn('[DashboardPage] delete action: image document id missing, Firestore delete skipped:', { filename });
+          }
+
+        }
+
+        console.log('[DashboardPage] delete action extracted S3 keys collection:', extractedS3KeysCollection);
+      } else if (imageKeys.length) {
+        console.warn('[DashboardPage] delete action: no images matched from images collection using imageKeys.', {
+          sessionId: session.id || null,
+          imageKeys,
+        });
+      }
+
+    // step 1.6 - delete the session document in Firestore and log the result
+    if (session.id) {
+      try {
+        const sessionId = session.id;
+        console.log('[DashboardPage] delete action session document id before Firestore delete:', {
+          sessionId,
+          sessionName: session.name || null,
+        });
+        await this.runInFirestoreContext(() => deleteDoc(doc(this.firestore, 'sessionsImages', sessionId)));
+        sessionDeleteSucceeded = true;
+        console.log('[DashboardPage] delete action Firestore session document deleted:', {
+          sessionId,
+          sessionName: session.name || null,
+        });
+      } catch (error) {
+        registerSessionDeleteError('[DashboardPage] delete action Firestore session document delete failed.', {
+          sessionId: session.id,
+          sessionName: session.name || null,
+          error,
+        });
+        console.error('[DashboardPage] delete action Firestore session document delete failed:', {
+          sessionId: session.id,
+          sessionName: session.name || null,
+          error,
+        });
+      }
+    } else {
+      console.warn('[DashboardPage] delete action: session id missing, Firestore session delete skipped.');
+    }
+
+    if (sessionDeleteSucceeded) {
+      this.refreshSessionGridAfterDelete();
+      if (sessionDeleteHadError) {
+        this.sessionDeleteStatus = 'error';
+        if (!this.sessionDeleteErrorMessage) {
+          this.sessionDeleteErrorMessage = 'Deletion finished with errors. Check the console for details.';
+        }
+        return false;
+      }
+
+      return true;
+    } else {
+      this.sessionDeleteStatus = 'error';
+      if (!this.sessionDeleteErrorMessage) {
+        this.sessionDeleteErrorMessage = 'Deletion failed. Check the console for details.';
+      }
+      console.warn('[DashboardPage] session grid refresh skipped because session document delete did not succeed.', {
+        sessionId: session.id || null,
+        sessionName: session.name || null,
+      });
+      return false;
+    }
+
+   
+
+
+  }
+
+  private openSessionDeleteProgress(): void {
+    this.sessionDeleteErrorMessage = '';
+    this.sessionDeleteStatus = 'loading';
+  }
+
+  closeSessionDeleteProgress(): void {
+    this.sessionDeleteStatus = 'idle';
+    this.sessionDeleteErrorMessage = '';
+  }
+
+  private refreshSessionGridAfterDelete(): void {
+    this.clearSelectedSession();
+    this.initializeSessionStreams();
+    this.cdr.detectChanges();
+    console.log('[DashboardPage] session grid and assets re-fetched after delete action.');
+  }
+
+  private closeSessionCardMenu(): void {
+    this.openSessionMenuId = null;
+    this.sessionMenuAnchorElement = null;
+
+    this.sessionMenuCleanupFns.forEach((cleanupFn) => cleanupFn());
+    this.sessionMenuCleanupFns = [];
+
+    if (this.sessionMenuElement) {
+      this.sessionMenuElement.remove();
+      this.sessionMenuElement = null;
+    }
+  }
+
+  private resolveSessionAssetS3Key(
+    image: SessionImageAsset,
+    variant: 'original' | 'withBoxes'
+  ): { key: string | null; source: string | null } {
+    const candidates = variant === 'original'
+      ? [
+          { source: 'originalS3Key', value: image.originalS3Key },
+          { source: 'originalS3Url', value: image.originalS3Url },
+          { source: 'storagePath', value: image.storagePath },
+          { source: 'storageUrl', value: image.storageUrl },
+          { source: 'originalUrl', value: image.originalUrl },
+          { source: 'filename', value: image.filename },
+          { source: 'fileName', value: image.fileName },
+          { source: 'name', value: image.name },
+        ]
+      : [
+          { source: 'withBoxesS3Key', value: image.withBoxesS3Key },
+          { source: 'withBoxesS3Url', value: image.withBoxesS3Url },
+          { source: 'withBoxesStoragePath', value: image.withBoxesStoragePath },
+          { source: 'withBoxesStorageUrl', value: image.withBoxesStorageUrl },
+          { source: 'imageUrl', value: image.imageUrl },
+          { source: 'originalUrl', value: image.originalUrl },
+          { source: 'filename', value: image.filename },
+          { source: 'fileName', value: image.fileName },
+          { source: 'name', value: image.name },
+        ];
+
+    for (const candidate of candidates) {
+      const normalized = this.normalizeS3KeyCandidate(candidate.value);
+      if (normalized) {
+        return { key: normalized, source: candidate.source };
+      }
+    }
+
+    return { key: null, source: null };
+  }
+
+  private normalizeS3KeyCandidate(value?: string | null): string | null {
+    if (typeof value !== 'string') {
+      return null;
+    }
+
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return null;
+    }
+
+    try {
+      if (/^https?:\/\//i.test(trimmed)) {
+        const parsed = new URL(trimmed);
+        return decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
+      }
+
+      return decodeURIComponent(trimmed.replace(/^\/+/, ''));
+    } catch (error) {
+      console.warn('[DashboardPage] delete action could not normalize S3 key candidate:', {
+        value: trimmed,
+        error,
+      });
+      return trimmed.replace(/^\/+/, '');
+    }
+  }
+
+  handleSessionsGridScroll(): void {
+    if (this.openSessionMenuId) {
+      this.closeSessionCardMenu();
+    }
+  }
+
+  private renderSessionCardMenu(session: SessionImage, anchorElement: HTMLElement | null): void {
+    this.closeSessionCardMenu();
+
+    if (!session.id || !anchorElement) {
+      return;
+    }
+
+    this.openSessionMenuId = session.id;
+    this.sessionMenuAnchorElement = anchorElement;
+
+    const menuElement = this.document.createElement('div');
+    menuElement.className = 'session-card__menu-popup-floating';
+    menuElement.setAttribute('role', 'menu');
+    menuElement.setAttribute('aria-label', 'Session options');
+
+    Object.assign(menuElement.style, {
+      position: 'fixed',
+      width: `${this.sessionMenuWidth}px`,
+      background: '#f2f2f2',
+      border: '1px solid #232323',
+      borderRadius: '14px',
+      boxShadow: '0 16px 30px rgba(0, 0, 0, 0.18)',
+      display: 'flex',
+      flexDirection: 'column',
+      overflow: 'hidden',
+      zIndex: '2200',
+      visibility: 'hidden'
+    });
+
+    const createMenuOption = (
+      action: 'open' | 'delete' | 'info',
+      label: string,
+      iconMarkup: string,
+      hasDivider: boolean
+    ): HTMLButtonElement => {
+      const optionButton = this.document.createElement('button');
+      optionButton.type = 'button';
+      optionButton.className = 'session-card__menu-option-floating';
+      optionButton.innerHTML = `${iconMarkup}<span>${label}</span>`;
+
+      Object.assign(optionButton.style, {
+        border: 'none',
+        background: 'transparent',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '16px',
+        padding: '18px 20px',
+        fontSize: '20px',
+        fontWeight: '500',
+        color: '#101010',
+        cursor: 'pointer',
+        textAlign: 'left',
+        fontFamily: 'inherit',
+        lineHeight: '1.15'
+      });
+
+      if (hasDivider) {
+        optionButton.style.borderBottom = '1px solid #232323';
+      }
+
+      const optionContent = optionButton.querySelector('span');
+      if (optionContent instanceof HTMLElement) {
+        optionContent.style.fontSize = '20px';
+      }
+
+      const onOptionClick = (clickEvent: Event): void => {
+        this.onSessionCardMenuAction(action, session, clickEvent);
+      };
+      const onOptionMouseEnter = (): void => {
+        optionButton.style.background = '#e6e6e6';
+      };
+      const onOptionMouseLeave = (): void => {
+        optionButton.style.background = 'transparent';
+      };
+
+      optionButton.addEventListener('click', onOptionClick);
+      optionButton.addEventListener('mouseenter', onOptionMouseEnter);
+      optionButton.addEventListener('mouseleave', onOptionMouseLeave);
+
+      this.sessionMenuCleanupFns.push(() => optionButton.removeEventListener('click', onOptionClick));
+      this.sessionMenuCleanupFns.push(() => optionButton.removeEventListener('mouseenter', onOptionMouseEnter));
+      this.sessionMenuCleanupFns.push(() => optionButton.removeEventListener('mouseleave', onOptionMouseLeave));
+
+      return optionButton;
+    };
+
+    menuElement.appendChild(
+      createMenuOption(
+        'open',
+        'Open',
+'<img src="/images/share-icon.png" alt="Open" width="28" height="28" aria-hidden="true" />',        true
+      )
+    );
+
+    menuElement.appendChild(
+      createMenuOption(
+        'delete',
+        'Delete',
+        '<img src="/images/trash-icon.png" alt="Delete" width="28" height="28" aria-hidden="true" />',
+        true
+      )
+    );
+
+    menuElement.appendChild(
+      createMenuOption(
+        'info',
+        'Info',
+        '<img src="/images/info-icon.png" alt="Info" width="28" height="28" aria-hidden="true" />',
+        false
+      )
+    );
+
+    this.document.body.appendChild(menuElement);
+    this.sessionMenuElement = menuElement;
+    this.positionSessionCardMenu();
+
+    const onDocumentMouseDown = (mouseEvent: MouseEvent): void => {
+      const targetNode = mouseEvent.target as Node | null;
+      if (!targetNode || !this.sessionMenuElement) {
+        return;
+      }
+
+      const clickedInsideMenu = this.sessionMenuElement.contains(targetNode);
+      const clickedAnchor = !!this.sessionMenuAnchorElement && this.sessionMenuAnchorElement.contains(targetNode);
+      if (!clickedInsideMenu && !clickedAnchor) {
+        this.closeSessionCardMenu();
+      }
+    };
+
+    const onWindowResize = (): void => {
+      this.positionSessionCardMenu();
+    };
+
+    this.document.addEventListener('mousedown', onDocumentMouseDown);
+    window.addEventListener('resize', onWindowResize);
+
+    this.sessionMenuCleanupFns.push(() => this.document.removeEventListener('mousedown', onDocumentMouseDown));
+    this.sessionMenuCleanupFns.push(() => window.removeEventListener('resize', onWindowResize));
+  }
+
+  private positionSessionCardMenu(): void {
+    if (!this.sessionMenuElement || !this.sessionMenuAnchorElement) {
+      return;
+    }
+
+    const anchorRect = this.sessionMenuAnchorElement.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const menuWidth = this.sessionMenuWidth;
+    const menuHeight = this.sessionMenuElement.offsetHeight;
+
+    let left = anchorRect.right - menuWidth;
+    left = Math.max(this.sessionMenuMinViewportMargin, left);
+    left = Math.min(left, viewportWidth - menuWidth - this.sessionMenuMinViewportMargin);
+
+    let top = anchorRect.bottom + this.sessionMenuOffset;
+    if (top + menuHeight > viewportHeight - this.sessionMenuMinViewportMargin) {
+      top = anchorRect.top - menuHeight - this.sessionMenuOffset;
+    }
+    top = Math.max(this.sessionMenuMinViewportMargin, top);
+
+    this.sessionMenuElement.style.left = `${left}px`;
+    this.sessionMenuElement.style.top = `${top}px`;
+    this.sessionMenuElement.style.visibility = 'visible';
   }
 
   setSelectedPendingAccount(profile: PendingAccount | any) {
@@ -754,6 +1536,9 @@ export class DashboardPage implements OnInit {
 
   setPanel(panel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'officeLocation' | 'network' | 'allSessionImages') {
     this.activePanel = panel;
+    if (panel !== 'accounts') {
+      this.closeAccountProfileModal();
+    }
     if (panel !== 'sessions') {
       this.clearSelectedSession();
     }
@@ -774,6 +1559,7 @@ export class DashboardPage implements OnInit {
   setSessionFilter(filter: 'all' | 'engineer' | 'user') {
     this.activeSessionFilter = filter;
     this.activePanel = 'sessions';
+    this.closeAccountProfileModal();
     this.clearSelectedSession();
     this.clearSelectedPendingAccount();
   }
@@ -788,7 +1574,7 @@ export class DashboardPage implements OnInit {
 
   // Session search and filter methods
   onSessionSearchChange(value: string): void {
-    this.sessionSearchTerm = value.toLowerCase();
+    this.sessionSearchTerm = value;
   }
 
   openSessionFilterOverlay(): void {
@@ -867,11 +1653,25 @@ export class DashboardPage implements OnInit {
   }
 
   getFilteredAndSearchedSessions(sessions: SessionImage[]): SessionImage[] {
+    const searchTerm = this.sessionSearchTerm.trim().toLowerCase();
+
     return sessions.filter((session) => {
-      // Search by name or created by
-      const searchMatch = !this.sessionSearchTerm || 
-        (session.name?.toLowerCase().includes(this.sessionSearchTerm)) ||
-        (session.createdBy?.toLowerCase().includes(this.sessionSearchTerm));
+      const matchedUser = session.userId
+        ? this.latestUserProfiles.find((user) => (user.id || user.userID) === session.userId)
+        : null;
+
+      const searchableText = [
+        session.name,
+        session.createdBy,
+        session.userId,
+        matchedUser ? this.getFullName(matchedUser) : null,
+        matchedUser?.email,
+      ]
+        .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+        .join(' ')
+        .toLowerCase();
+
+      const searchMatch = !searchTerm || searchableText.includes(searchTerm);
 
       // Filter by creator
       const createdByMatch = !this.sessionFilters.createdBy ||
@@ -901,6 +1701,19 @@ export class DashboardPage implements OnInit {
 
       return searchMatch && createdByMatch && userIdMatch && dateMatch;
     });
+  }
+
+  getSessionSortLabel(): string {
+    switch (this.currentSort) {
+      case 'time-oldest':
+        return 'Oldest First';
+      case 'images-most':
+        return 'Most Images';
+      case 'images-least':
+        return 'Least Images';
+      default:
+        return 'Most Recent';
+    }
   }
 
   async openChatWithUserFromMap(engineer: Partial<UserProfile>): Promise<void> {
@@ -1018,8 +1831,11 @@ export class DashboardPage implements OnInit {
     return accounts.filter((account) => {
       // Filter by account name (full name)
       if (this.filters.accountName) {
+        const searchTerm = this.filters.accountName.toLowerCase();
         const fullName = this.getFullName(account as UserProfile).toLowerCase();
-        if (!fullName.includes(this.filters.accountName.toLowerCase())) {
+        const email = ((account as UserProfile).email || '').toLowerCase();
+
+        if (!fullName.includes(searchTerm) && !email.includes(searchTerm)) {
           return false;
         }
       }
@@ -1233,6 +2049,7 @@ export class DashboardPage implements OnInit {
    */
   private async loadUserGalleryImages(): Promise<void> {
     try {
+      this.isLoadingGalleryImages = true;
       console.log('[DashboardPage] Loading user gallery images...');
       const userImages = await this.imageStorage.fetchAllUserImagesFromS3(
         (current, total) => {
@@ -1256,9 +2073,11 @@ export class DashboardPage implements OnInit {
       });
       
       this.userGalleryImages$ = of(userImages);
+      this.isLoadingGalleryImages = false;
     } catch (error) {
       console.error('[DashboardPage] Error loading user gallery images:', error);
       this.userGalleryImages$ = of([]);
+      this.isLoadingGalleryImages = false;
     }
   }
 
