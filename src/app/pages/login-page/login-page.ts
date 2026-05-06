@@ -33,7 +33,7 @@ export class LoginPage {
   }
 
   /**
-   * Save user profile to session storage
+   * Save user profile to session and local storage
    * @param userProfile User profile object
    * @param userId User ID
    */
@@ -41,9 +41,11 @@ export class LoginPage {
     try {
       sessionStorage.setItem('userProfile', JSON.stringify(userProfile));
       sessionStorage.setItem('userId', userId);
-      console.log('[LoginPage] User profile saved to sessionStorage', { userProfile, userId });
+      localStorage.setItem('userProfile', JSON.stringify(userProfile));
+      localStorage.setItem('userId', userId);
+      console.log('[LoginPage] User profile saved to sessionStorage and localStorage', { userProfile, userId });
     } catch (e) {
-      console.warn('[LoginPage] Failed to save user profile to session storage', e);
+      console.warn('[LoginPage] Failed to save user profile to storage', e);
     }
   }
 
@@ -89,6 +91,7 @@ export class LoginPage {
 
       await this.auth3.login(email, password);
       console.log('[LoginPage] login succeeded');
+      this.isLoggedIn = true;
 
       try {
         const profile = await this.auth3.getUserProfile();
@@ -127,11 +130,9 @@ export class LoginPage {
 
         // Auto-navigate based on user role
         if (isAdmin) {
-          this.isLoggedIn = true;
           console.log('[LoginPage] Admin user logged in. Navigating to Dashboard');
           this.router.navigateByUrl('/Dashboard', { replaceUrl: true });
         } else {
-          this.isLoggedIn = true;
           console.log('[LoginPage] Regular user logged in. Navigating to UserDashboard');
           this.router.navigateByUrl('/UserDashboard', { replaceUrl: true });
         }

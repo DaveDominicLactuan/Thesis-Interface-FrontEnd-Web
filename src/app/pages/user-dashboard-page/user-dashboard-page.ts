@@ -5,6 +5,7 @@ import { ChatService, Chat, Message, TypingState } from '../../services/chat.ser
 import { Auth3Service } from '../../services/auth3';
 import { ImageStorage, StoredImage } from '../../services/image-storage';
 import { Timestamp } from 'firebase/firestore';
+import { Router } from '@angular/router';
 import { RegistrationMapCoordinates } from '../../components/registration-leaflet-map/registration-leaflet-map';
 
 // NOTE: Capacitor imports commented out - this is a web project, not mobile
@@ -752,7 +753,9 @@ export class UserDashboardPage {
   // NOTE: crackDetectionService is optional and may not be injected
   private crackDetectionService?: any;
 
-  constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service, private imageStorage: ImageStorage, private cdr: ChangeDetectorRef) {
+  constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service, private imageStorage: ImageStorage, private cdr: ChangeDetectorRef,
+    private router: Router
+  ) {
     // Initialize observables as empty - user-dashboard doesn't need to fetch global users/pendingAccounts
     this.userProfiles$ = of([]);
     this.pendingAccounts$ = of([]);
@@ -3461,6 +3464,11 @@ export class UserDashboardPage {
     // TODO: Implement navigation to feedback page
     // This should navigate to the feedback/completion page after session
     console.log('Navigate to feedback page');
+  }
+
+  goLandingPage() {
+      this.router.navigateByUrl('/Home');
+      console.log("Triggered GoLandingPage from Navbar");
   }
 
 }

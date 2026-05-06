@@ -1,11 +1,11 @@
 import { Component, OnInit, OnDestroy, ChangeDetectorRef, Inject, Injector, runInInjectionContext } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { Firestore, collection, collectionData, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from '@angular/fire/firestore';
-import { Observable, map, of, tap, from, switchMap } from 'rxjs';
+import { Observable, map, of, tap, from, switchMap, catchError } from 'rxjs';
 import { Timestamp } from 'firebase/firestore';
 import { Auth3Service } from '../../services/auth3';
 import { ImageStorage, StoredImage } from '../../services/image-storage';
-import { RegistrationMapCoordinates } from '../../components/registration-leaflet-map/registration-leaflet-map';
+import { DashboardMapCoordinates } from '../../components/dashboard-leaflet-map/dashboard-leaflet-map';
 
 type UserProfile = {
   id?: string;
@@ -115,12 +115,17 @@ export class DashboardPage implements OnInit, OnDestroy {
   selectedAccountProfileUserId: string | null = null;
   showAccountProfileModal = false;
   accountProfileAdvancedOptionsOpen = false;
+  showPendingProfileModal = false;
+  pendingProfileAdvancedOptionsOpen = false;
+  selectedPendingAccountOfficeMarkers$: Observable<UserOfficeLocationMarkerPayload[]> = of([]);
+  isFinalizingPendingAccount = false;
   showAddOfficeModal = false;
   showHardDeletePrompt = false;
   hardDeleteConfirmed = false;
   hardDeleteTarget: UserProfile | null = null;
   isDeletingProfile = false;
   selectedOfficeUserId: string | null = null;
+  selectedUserOfficeMarkers$: Observable<UserOfficeLocationMarker[]> = of([]);
   newOfficeForm = {
     locationName: '',
     address: '',
@@ -129,7 +134,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     email: '',
     unavailableTime: ''
   };
-  selectedOfficeCoordinates: RegistrationMapCoordinates | null = null;
+  selectedOfficeCoordinates: DashboardMapCoordinates | null = null;
   showFilterModal = false;
   filters = {
     accountName: '',
@@ -439,6 +444,59 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.selectedAccountProfileUserId = null;
   }
 
+  openPendingProfileModal(profile: PendingAccount): void {
+    this.selectedPendingAccount = profile;
+    this.pendingProfileAdvancedOptionsOpen = false;
+    this.showPendingProfileModal = true;
+    this.loadSelectedPendingAccountOfficeMarkers();
+  }
+
+  closePendingProfileModal(): void {
+    this.showPendingProfileModal = false;
+    this.pendingProfileAdvancedOptionsOpen = false;
+    this.selectedPendingAccount = null;
+    this.selectedPendingAccountOfficeMarkers$ = of([]);
+  }
+
+  togglePendingProfileAdvancedOptions(event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    this.pendingProfileAdvancedOptionsOpen = !this.pendingProfileAdvancedOptionsOpen;
+  }
+
+  private loadSelectedPendingAccountOfficeMarkers(): void {
+    if (!this.selectedPendingAccount?.id) {
+      this.selectedPendingAccountOfficeMarkers$ = of([]);
+      return;
+    }
+
+    // Query for pending office location markers associated with this pending account
+    const pendingMarkersRef = collection(this.firestore, 'pendingUserOfficeLocationMarker');
+    const q = query(pendingMarkersRef, where('userID', '==', this.selectedPendingAccount.id));
+
+    this.selectedPendingAccountOfficeMarkers$ = collectionData(q, { idField: 'id' }).pipe(
+      map((docs: any[]) => {
+        return docs.map((doc: any) => ({
+          userID: doc['userID'] || '',
+          locationName: doc['locationName'] || '',
+          address: doc['address'] || '',
+          contactInfo: doc['contactInfo'] || '',
+          availableTime: doc['availableTime'] || '',
+          email: doc['email'] || '',
+          unavailableTime: doc['unavailableTime'] || '',
+          latitude: doc['latitude'] || null,
+          longitude: doc['longitude'] || null,
+        } as UserOfficeLocationMarkerPayload));
+      }),
+      catchError((err) => {
+        console.error('[DashboardPage] Failed to load pending office markers:', err);
+        return of([]);
+      })
+    );
+  }
+
   private resolveSelectedAccountProfileUser(): UserProfile | null {
     const userId = this.selectedAccountProfileUserId || this.selectedAccountProfile?.userID || this.selectedAccountProfile?.id || null;
     if (!userId) {
@@ -676,6 +734,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   closeAddOfficeModal(): void {
     this.showAddOfficeModal = false;
     this.selectedOfficeUserId = null;
+    this.selectedUserOfficeMarkers$ = of([]);
     this.newOfficeForm = {
       locationName: '',
       address: '',
@@ -687,7 +746,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.selectedOfficeCoordinates = null;
   }
 
-  onOfficeLocationSelected(coords: RegistrationMapCoordinates): void {
+  onOfficeLocationSelected(coords: DashboardMapCoordinates): void {
     this.selectedOfficeCoordinates = coords;
     console.log('[OfficePanel] Location selected - latitude:', coords.latitude, 'longitude:', coords.longitude);
   }
@@ -704,6 +763,32 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
 
     this.selectedOfficeUserId = userId;
+    
+    // Load office markers for the selected user
+    this.loadSelectedUserOfficeMarkers(userId);
+  }
+
+  private loadSelectedUserOfficeMarkers(userId: string): void {
+    const officeMarkersRef = collection(this.firestore, 'userOfficeLocationMarker');
+    const userMarkersQuery = query(officeMarkersRef, where('userID', '==', userId));
+
+    this.selectedUserOfficeMarkers$ = (collectionData(userMarkersQuery, { idField: 'id' }) as Observable<UserOfficeLocationMarker[]>).pipe(
+      map((markers) => [...(markers || [])].sort(
+        (a, b) => this.resolveTimestampToMillis(b.createdAt) - this.resolveTimestampToMillis(a.createdAt)
+      )),
+      tap({
+        next: (markers) => {
+          console.log(`[AddOfficeModal] Loaded ${markers.length} office markers for user ${userId}:`, markers);
+        },
+        error: (err) => {
+          console.error(`[AddOfficeModal] Failed to load office markers for user ${userId}:`, err);
+        }
+      }),
+      catchError((err) => {
+        console.error(`[AddOfficeModal] Error querying office markers:`, err);
+        return of([]);
+      })
+    );
   }
 
   officeSelectableUsers(users: UserProfile[]): UserProfile[] {
@@ -1498,10 +1583,148 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   finalizePendingAccount() {
-    if (this.selectedPendingAccount) {
-      console.log('[DashboardPage] finalize pending account:', this.selectedPendingAccount);
+    if (!this.selectedPendingAccount) {
+      console.warn('[DashboardPage] ❌ No pending account selected');
+      return;
     }
-    this.clearSelectedPendingAccount();
+
+    this.isFinalizingPendingAccount = true;
+    const pendingAccountId = this.selectedPendingAccount.id;
+    
+    if (!pendingAccountId) {
+      console.error('[DashboardPage] ❌ Pending account ID is missing');
+      this.isFinalizingPendingAccount = false;
+      return;
+    }
+
+    console.log('[DashboardPage] 🔄 Starting pending account finalization process for:', pendingAccountId);
+
+    // Step 1: Query for pending office location markers
+    const pendingMarkersRef = collection(this.firestore, 'pendingUserOfficeLocationMarker');
+    const q = query(pendingMarkersRef, where('userID', '==', pendingAccountId));
+
+    getDocs(q).then(async (snapshot) => {
+      try {
+        // Step 1: Log pending markers found
+        console.log('[DashboardPage] ✅ Step 1: Queried pending office location markers');
+        console.log('[DashboardPage]    Found', snapshot.size, 'pending markers');
+
+        const pendingMarkers: Array<{ data: UserOfficeLocationMarkerPayload; docId: string }> = [];
+        const pendingAccountSnapshot = this.selectedPendingAccount;
+
+        snapshot.forEach((doc) => {
+          const markerData: any = doc.data();
+          pendingMarkers.push({
+            docId: doc.id,
+            data: {
+              userID: markerData['userID'] || '',
+              locationName: markerData['locationName'] || '',
+              address: markerData['address'] || '',
+              contactInfo: markerData['contactInfo'] || '',
+              availableTime: markerData['availableTime'] || '',
+              email: markerData['email'] || pendingAccountSnapshot?.email || '',
+              unavailableTime: markerData['unavailableTime'] || '',
+              latitude: markerData['latitude'] || null,
+              longitude: markerData['longitude'] || null,
+            }
+          });
+        });
+
+        console.log('[DashboardPage]    Pending markers data:', pendingMarkers.map(m => m.data));
+
+        // Step 2: Register the pending account as a new user
+        console.log('[DashboardPage] 🔄 Step 2: Registering pending account as new user...');
+        const firstName = pendingAccountSnapshot?.firstName || '';
+        const lastName = pendingAccountSnapshot?.lastName || '';
+        const email = pendingAccountSnapshot?.email || '';
+        
+        const tempPassword = Math.random().toString(36).slice(-12);
+        const engineeringID = '';
+        const role = 'user';
+
+        const userCredential = await this.auth3.register(email, tempPassword, firstName, lastName, engineeringID, role);
+        const newUserId = userCredential.user.uid;
+
+        console.log('[DashboardPage] ✅ Step 2: User registered successfully');
+        console.log('[DashboardPage]    New User ID:', newUserId);
+        console.log('[DashboardPage]    Email:', email);
+        console.log('[DashboardPage]    Name:', firstName, lastName);
+
+        // Step 3: Migrate pending office markers to userOfficeLocationMarker collection
+        console.log('[DashboardPage] 🔄 Step 3: Migrating pending office markers...');
+        const migratedMarkerIds: string[] = [];
+
+        for (const markerEntry of pendingMarkers) {
+          const officeMarkerPayload: UserOfficeLocationMarkerPayload = {
+            userID: newUserId, // Use the newly created user ID
+            locationName: markerEntry.data.locationName,
+            address: markerEntry.data.address,
+            contactInfo: markerEntry.data.contactInfo,
+            availableTime: markerEntry.data.availableTime,
+            email: markerEntry.data.email,
+            unavailableTime: markerEntry.data.unavailableTime,
+            latitude: markerEntry.data.latitude,
+            longitude: markerEntry.data.longitude,
+          };
+
+          const markerDocId = `${newUserId}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+          await setDoc(doc(this.firestore, 'userOfficeLocationMarker', markerDocId), {
+            ...officeMarkerPayload,
+            createdAt: serverTimestamp(),
+          });
+          
+          migratedMarkerIds.push(markerDocId);
+          console.log('[DashboardPage]    ✓ Marker migrated:', markerDocId, '-', markerEntry.data.locationName);
+        }
+
+        console.log('[DashboardPage] ✅ Step 3: All office markers migrated successfully');
+        console.log('[DashboardPage]    Total migrated:', migratedMarkerIds.length);
+
+        // Step 4: Delete pending office markers from pendingUserOfficeLocationMarker collection
+        console.log('[DashboardPage] 🔄 Step 4: Deleting pending office location markers...');
+        let deletedMarkerCount = 0;
+
+        for (const doc_snapshot of snapshot.docs) {
+          await deleteDoc(doc_snapshot.ref);
+          deletedMarkerCount++;
+          console.log('[DashboardPage]    ✓ Deleted pending marker:', doc_snapshot.id);
+        }
+
+        console.log('[DashboardPage] ✅ Step 4: All pending markers deleted');
+        console.log('[DashboardPage]    Total deleted:', deletedMarkerCount);
+
+        // Step 5: Delete the pending account from pendingAccounts collection
+        console.log('[DashboardPage] 🔄 Step 5: Deleting pending account...');
+        if (pendingAccountSnapshot?.id) {
+          await deleteDoc(doc(this.firestore, 'pendingAccounts', pendingAccountSnapshot.id));
+          console.log('[DashboardPage] ✅ Step 5: Pending account deleted');
+          console.log('[DashboardPage]    Pending Account ID:', pendingAccountSnapshot.id);
+        }
+
+        // Final Summary
+        console.log('[DashboardPage] ✅ FINALIZATION COMPLETE - All steps succeeded!');
+        console.log('[DashboardPage] === SUMMARY ===');
+        console.log('[DashboardPage]    ✓ User Registered: ' + newUserId);
+        console.log('[DashboardPage]    ✓ Office Markers Migrated: ' + migratedMarkerIds.length);
+        console.log('[DashboardPage]    ✓ Pending Markers Deleted: ' + deletedMarkerCount);
+        console.log('[DashboardPage]    ✓ Pending Account Deleted');
+
+        // Close the modal and clear selection
+        this.closePendingProfileModal();
+        alert('✅ Pending account finalized and user registered successfully!');
+      } catch (err) {
+        console.error('[DashboardPage] ❌ ERROR during finalization:', err);
+        console.error('[DashboardPage]    Error details:', err instanceof Error ? err.message : String(err));
+        alert(`❌ Error finalizing account: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      } finally {
+        this.isFinalizingPendingAccount = false;
+      }
+    }).catch((err) => {
+      console.error('[DashboardPage] ❌ ERROR querying pending office markers:', err);
+      console.error('[DashboardPage]    Error details:', err instanceof Error ? err.message : String(err));
+      alert(`❌ Error querying office markers: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      this.isFinalizingPendingAccount = false;
+    });
   }
 
   selectedSessionImages(images: SessionImageAsset[]) {

@@ -12,11 +12,11 @@
 	</div>
 
 	<!-- Logged in state -->
-	<div *ngIf="isLoggedIn" class="nav-strip logged-in">
+	<div *ngIf="isLoggedIn" class="nav-strip logged-in" (click)="goLandingPage()">
 		<img class="brand" src="/logo/DamageLogo.png" alt="D.A.M.A.G.E. logo" />
 
 		<div class="nav-right">
-			<button class="menu-btn" aria-label="Open navigation" (click)="goToUserDashboardAdmin2($event)">⟨≡</button>
+			<!-- <button class="menu-btn" aria-label="Open navigation" (click)="goToUserDashboardAdmin2($event)">⟨≡</button> -->
 
 			<div class="user-menu-container">
 				<div class="user-area" (click)="toggleUserMenu($event)" role="button" aria-haspopup="true" [attr.aria-expanded]="showUserMenu">

@@ -20,7 +20,7 @@
 
 .dashboard {
 	position: relative;
-	top: 65px;
+	// top: 65px;
 	max-height: 100vh;
 	background-color: #fd973e;
 	overflow: hidden;
@@ -174,20 +174,23 @@
 		border-radius: 16px;
 		background: linear-gradient(180deg, #ffffff 0%, #fcfcfd 100%);
 		box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05);
-		transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+		transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, z-index 0.18s ease;
 		cursor: pointer;
 		position: relative;
+		z-index: 0;
 	}
 
 	.account-row:hover {
 		transform: translateY(-1px);
 		border-color: rgba(47, 99, 241, 0.16);
 		box-shadow: 0 14px 28px rgba(15, 23, 42, 0.08);
+		z-index: 10;
 	}
 
 	.account-row.is-selected {
 		border-color: rgba(255, 122, 0, 0.32);
 		box-shadow: 0 16px 28px rgba(255, 122, 0, 0.12);
+		z-index: 10;
 	}
 
 	.account-row__avatar {
@@ -734,6 +737,324 @@
 		opacity: 0.8;
 	}
 
+	/* Pending Account Profile Modal */
+	.pending-account-profile-overlay {
+		position: fixed;
+		inset: 0;
+		z-index: 1600;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 28px;
+		background: rgba(255, 246, 238, 0.76);
+		backdrop-filter: blur(8px);
+	}
+
+	.pending-account-profile-modal {
+		position: relative;
+		width: min(900px, 100%);
+		max-height: 90vh;
+		padding: 32px;
+		border-radius: 18px;
+		background: linear-gradient(180deg, #ffffff 0%, #fbfbfb 100%);
+		border: 1px solid rgba(17, 24, 39, 0.08);
+		box-shadow: 0 16px 40px rgba(0, 0, 0, 0.08);
+		overflow-y: auto;
+	}
+
+	.pending-account-profile-modal__close {
+		position: absolute;
+		top: 18px;
+		right: 18px;
+		width: 32px;
+		height: 32px;
+		border-radius: 50%;
+		border: none;
+		background: rgba(0, 0, 0, 0.04);
+		cursor: pointer;
+		font-size: 18px;
+		color: #667085;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		transition: all 0.2s ease;
+
+		&:hover {
+			background: rgba(0, 0, 0, 0.08);
+			color: #1d2939;
+		}
+	}
+
+	.pending-account-profile-modal__header {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		margin-bottom: 32px;
+		padding-bottom: 24px;
+		border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+	}
+
+	.pending-account-profile-modal__avatar {
+		width: 56px;
+		height: 56px;
+		border-radius: 50%;
+		background: linear-gradient(135deg, #ef8f2a 0%, #f6a64b 100%);
+		color: #ffffff;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-weight: 700;
+		font-size: 18px;
+		flex-shrink: 0;
+	}
+
+	.pending-account-profile-modal__info {
+		flex: 1;
+		min-width: 0;
+
+		h2 {
+			font-size: 20px;
+			font-weight: 700;
+			color: #1d2939;
+			margin: 0 0 4px;
+		}
+
+		p {
+			font-size: 14px;
+			color: #7f8899;
+			margin: 0;
+		}
+	}
+
+	.pending-account-profile-modal__edit-btn {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 10px 18px;
+		background: linear-gradient(135deg, #ef8f2a 0%, #f6a64b 100%);
+		color: #ffffff;
+		border: none;
+		border-radius: 10px;
+		cursor: pointer;
+		font-size: 14px;
+		font-weight: 600;
+		transition: all 0.2s ease;
+		flex-shrink: 0;
+
+		&:hover:not(:disabled) {
+			transform: translateY(-2px);
+			box-shadow: 0 8px 16px rgba(239, 143, 42, 0.24);
+		}
+
+		&:disabled {
+			opacity: 0.6;
+			cursor: not-allowed;
+		}
+	}
+
+	.pending-account-profile-modal__form-section {
+		margin-bottom: 32px;
+	}
+
+	.pending-account-profile-modal__form-grid {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 16px;
+		margin-bottom: 20px;
+
+		@media (max-width: 768px) {
+			grid-template-columns: repeat(2, 1fr);
+		}
+
+		@media (max-width: 480px) {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.pending-account-profile-modal__field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+
+		label {
+			font-size: 13px;
+			font-weight: 600;
+			color: #667085;
+			text-transform: uppercase;
+			letter-spacing: 0.5px;
+		}
+
+		input {
+			padding: 10px 12px;
+			border: 1px solid rgba(0, 0, 0, 0.1);
+			border-radius: 8px;
+			font-size: 14px;
+			color: #1d2939;
+			background: rgba(255, 255, 255, 0.5);
+
+			&:read-only {
+				background: rgba(0, 0, 0, 0.02);
+				color: #7f8899;
+			}
+		}
+	}
+
+	.pending-account-profile-modal__status {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+
+	.pending-account-profile-modal__status-badge {
+		display: inline-block;
+		padding: 6px 12px;
+		background: rgba(239, 143, 42, 0.1);
+		color: #ef8f2a;
+		border-radius: 6px;
+		font-size: 12px;
+		font-weight: 600;
+		text-transform: capitalize;
+	}
+
+	.pending-account-profile-modal__advanced-toggle {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		width: 100%;
+		padding: 12px 16px;
+		margin-top: 16px;
+		background: rgba(0, 0, 0, 0.02);
+		border: 1px solid rgba(0, 0, 0, 0.08);
+		border-radius: 10px;
+		cursor: pointer;
+		font-size: 14px;
+		font-weight: 600;
+		color: #1d2939;
+		transition: all 0.2s ease;
+
+		&:hover {
+			background: rgba(0, 0, 0, 0.04);
+			border-color: rgba(0, 0, 0, 0.12);
+		}
+
+		svg {
+			flex-shrink: 0;
+			transition: transform 0.2s ease;
+		}
+	}
+
+	.pending-account-profile-modal__advanced {
+		margin-top: 16px;
+		padding: 16px;
+		background: rgba(0, 0, 0, 0.02);
+		border-radius: 10px;
+		animation: slideDown 0.2s ease-out;
+	}
+
+	@keyframes slideDown {
+		from {
+			opacity: 0;
+			transform: translateY(-8px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
+	}
+
+	.pending-account-profile-modal__advanced-item {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		padding: 10px 0;
+
+		&:not(:last-child) {
+			border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+		}
+
+		span {
+			font-size: 13px;
+			color: #7f8899;
+			font-weight: 500;
+		}
+
+		strong {
+			font-size: 14px;
+			font-weight: 600;
+			color: #1d2939;
+			word-break: break-word;
+		}
+	}
+
+	.pending-account-profile-modal__locations {
+		margin-top: 32px;
+		padding-top: 32px;
+		border-top: 1px solid rgba(0, 0, 0, 0.08);
+	}
+
+	.pending-account-profile-modal__locations-title {
+		font-size: 16px;
+		font-weight: 700;
+		color: #1d2939;
+		margin: 0 0 16px;
+	}
+
+	.pending-account-profile-modal__locations-list {
+		display: grid;
+		gap: 12px;
+	}
+
+	.pending-account-profile-modal__location-item {
+		display: flex;
+		gap: 12px;
+		padding: 14px;
+		background: rgba(239, 143, 42, 0.06);
+		border: 1px solid rgba(239, 143, 42, 0.2);
+		border-radius: 10px;
+		align-items: flex-start;
+	}
+
+	.pending-account-profile-modal__location-icon {
+		width: 40px;
+		height: 40px;
+		border-radius: 50%;
+		background: rgba(239, 143, 42, 0.15);
+		color: #ef8f2a;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+
+		svg {
+			width: 20px;
+			height: 20px;
+		}
+	}
+
+	.pending-account-profile-modal__location-info {
+		flex: 1;
+		min-width: 0;
+
+		strong {
+			display: block;
+			font-size: 14px;
+			color: #1d2939;
+			margin-bottom: 4px;
+		}
+
+		p {
+			font-size: 13px;
+			color: #7f8899;
+			margin: 2px 0;
+		}
+	}
+
+	.pending-account-profile-modal__location-contact {
+		font-size: 12px;
+		color: #a0aec0;
+	}
+
 .dashboard > * {
 	position: relative;
 	z-index: 1;
@@ -771,6 +1092,18 @@
 	font-size: 12px;
 	color: var(--muted);
 }
+
+.dashboard__navbar {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	width: 100%;
+	z-index: 10000;
+	background: #ffffff;
+}
+
+
 
 .layout {
 	// max-width: 1200px;
@@ -2468,19 +2801,20 @@
 	background: #fff;
 	border-radius: 14px;
 	width: min(1240px, 98vw);
-	height: min(700px, 94vh);
-	overflow: hidden;
+	height: min(750px, 94vh);
+	overflow: visible;
 	box-shadow: 0 28px 70px rgba(15, 23, 42, 0.26);
 	position: relative;
+	top: 5px;
 }
 
 .add-office-modal__title {
 	text-align: left;
-	font-size: 38px;
-	line-height: 1.1;
+	font-size: 24px;
+	line-height: 1.2;
 	font-weight: 700;
-	margin: 0 0 22px;
-	color: #1f2937;
+	margin: 0 0 2px;
+	color: #111111;
 }
 
 .add-office-form {
@@ -2489,48 +2823,143 @@
 
 .add-office-modal__layout {
 	display: grid;
-	grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
+	grid-template-columns: 340px 1fr;
 	height: 100%;
+	overflow: hidden;
 }
 
-
-.add-office-map-panel {
-	position: relative;
-	background: #eef1f5;
-	border-right: 1px solid #d1d5db;
+// Left Panel: Accounts List
+.add-office-accounts-panel {
+	background: #f9fafb;
+	border-right: 1px solid #e5e7eb;
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
+	padding: 20px 0;
 }
 
-.add-office-map-panel__hint {
-	position: absolute;
-	top: 18px;
-	left: 74px;
-	z-index: 2;
-	margin: 0;
-	background: rgba(255, 255, 255, 0.96);
-	border: 1px solid #e5e7eb;
+.add-office-accounts-panel__title {
+	font-size: 16px;
+	font-weight: 600;
+	color: #111111;
+	padding: 0 16px;
+	margin: 0 0 8px;
+}
+
+.add-office-accounts-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 0 8px;
+	overflow-y: auto;
+	flex: 1;
+}
+
+.add-office-account-item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 10px;
+	background: transparent;
+	border: none;
+	cursor: pointer;
 	border-radius: 8px;
-	padding: 10px 14px;
+	transition: background-color 120ms ease;
+}
+
+.add-office-account-item:hover {
+	background-color: #f0f0f0;
+}
+
+.add-office-account-item.is-selected {
+	background: linear-gradient(135deg, rgba(245, 138, 42, 0.12), rgba(255, 122, 42, 0.08));
+	border-left: 3px solid #f58a2a;
+}
+
+.add-office-account-item__avatar {
+	flex: 0 0 40px;
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	background: linear-gradient(135deg, #f58a2a, #ff7f2a);
+	color: #fff;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-weight: 700;
+	font-size: 14px;
+}
+
+.add-office-account-item__info {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	text-align: left;
+	flex: 1;
+	min-width: 0;
+}
+
+.add-office-account-item__name {
 	font-size: 14px;
 	font-weight: 600;
-	color: #374151;
-	box-shadow: 0 6px 18px rgba(17, 24, 39, 0.12);
+	color: #111111;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
-.add-office-fields-panel {
+.add-office-account-item__email {
+	font-size: 12px;
+	color: #6b7280;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+// Right Panel: Form
+.add-office-form-panel {
+	display: flex;
+	flex-direction: column;
+	background: #ffffff;
+}
+
+.add-office-form-panel__inner {
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
-	background: #f3f4f6;
-	padding: 34px 28px;
-	overflow-y: auto;
+	padding: 20px 24px;
+	flex: 1;
+	overflow: visible;
+}
+
+// Sections
+.add-office-section {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.add-office-section__header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.add-office-section__icon {
+	font-size: 18px;
+}
+
+.add-office-section__title {
+	font-size: 14px;
+	font-weight: 600;
+	color: #111111;
+	margin: 0;
 }
 
 .add-office-form__row {
 	display: grid;
-	gap: 16px;
+	grid-template-columns: 1fr 1fr;
+	gap: 12px;
 	margin-bottom: 0;
 }
 
@@ -2541,104 +2970,202 @@
 .add-office-form__field {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: 6px;
 }
 
 .add-office-form__label {
-	font-size: 33px;
-	line-height: 1.08;
+	font-size: 13px;
+	line-height: 1.2;
 	font-weight: 600;
-	color: #20252c;
+	color: #111111;
 }
 
 .add-office-form__optional {
 	font-weight: 400;
-	font-size: 0.74em;
-	color: #6b7280;
+	font-size: 0.85em;
+	color: #9ca3af;
+	margin-left: 4px;
 }
 
 .add-office-form__input {
-	height: 56px;
-	padding: 12px 16px;
-	border: 1.5px solid #c9cdd4;
-	border-radius: 10px;
-	font-size: 29px;
-	line-height: 1.1;
+	height: 40px;
+	padding: 8px 12px;
+	border: 1px solid #d1d5db;
+	border-radius: 8px;
+	font-size: 13px;
+	line-height: 1.4;
 	font-family: inherit;
-	background: #fff;
-	color: #1f2937;
-	transition: border-color 0.18s ease, box-shadow 0.18s ease;
+	background: #ffffff;
+	color: #111111;
+	transition: border-color 150ms ease, box-shadow 150ms ease;
 	width: 100%;
 	box-sizing: border-box;
 }
 
+.add-office-form__input::placeholder {
+	color: #d1d5db;
+}
+
 .add-office-form__input:focus {
 	outline: none;
-	border-color: #6f77e8;
-	box-shadow: 0 0 0 3px rgba(111, 119, 232, 0.18);
+	border-color: #f58a2a;
+	box-shadow: 0 0 0 3px rgba(245, 138, 42, 0.1);
 }
 
 .add-office-form__select {
 	appearance: none;
 	background-image: linear-gradient(45deg, transparent 50%, #6b7280 50%), linear-gradient(135deg, #6b7280 50%, transparent 50%);
-	background-position: calc(100% - 22px) calc(50% - 3px), calc(100% - 14px) calc(50% - 3px);
-	background-size: 8px 8px, 8px 8px;
+	background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 10px) calc(50% - 2px);
+	background-size: 6px 6px, 6px 6px;
 	background-repeat: no-repeat;
-	padding-right: 40px;
+	padding-right: 32px;
+}
+
+.add-office-map-container {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.add-office-map-hint {
+	position: absolute;
+	top: 8px;
+	left: 12px;
+	z-index: 2;
+	margin: 0;
+	background: rgba(255, 255, 255, 0.95);
+	border: 1px solid #e5e7eb;
+	border-radius: 6px;
+	padding: 8px 12px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #6b7280;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+	pointer-events: none;
 }
 
 .add-office-form__map {
 	width: 100%;
-	height: 100%;
+	height: 220px;
 	margin: 0;
-	border-radius: 0;
-	overflow: hidden;
-	border: none;
+	border-radius: 8px;
+	overflow: visible;
+	border: 1px solid #e5e7eb;
+	background: #f9fafb;
+	position: relative;
+	z-index: 1;
 }
 
 .add-office-form__map app-registration-leaflet-map {
 	display: block;
 	width: 100%;
 	height: 100%;
+	position: relative;
+	z-index: 1;
 }
 
-.add-office-form__map ::ng-deep .leaflet-container {
+.add-office-form__map app-dashboard-leaflet-map {
+	display: block;
+	width: 100%;
+	height: 100%;
+	position: relative;
+	z-index: 1;
+}
+
+.add-office-form__map app-registration-leaflet-map ::ng-deep .leaflet-container {
 	height: 100%;
 	width: 100%;
+	border-radius: 8px;
+	position: relative;
+	z-index: 1;
+}
+
+.add-office-form__map ::ng-deep .registration-map__overlay {
+	z-index: 2200 !important;
+	position: fixed !important;
 }
 
 .add-office-form__confirm {
-	display: block;
-	width: 280px;
-	height: 56px;
-	margin: 8px auto 0;
-	background: linear-gradient(135deg, #6f77e8, #5b67df);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	width: 100%;
+	height: 44px;
+	margin-top: 12px;
+	background: linear-gradient(135deg, #f58a2a, #ff7f2a);
 	color: #fff;
 	border: none;
-	border-radius: 10px;
+	border-radius: 8px;
 	padding: 0 24px;
-	font-size: 33px;
+	font-size: 14px;
 	line-height: 1;
-	font-weight: 700;
+	font-weight: 600;
 	cursor: pointer;
 	font-family: inherit;
-	transition: transform 0.18s ease, filter 0.18s ease;
+	transition: transform 150ms ease, filter 150ms ease;
 }
 
-.add-office-form__confirm:hover {
-	filter: brightness(1.05);
+.add-office-form__confirm:hover:not(:disabled) {
+	filter: brightness(1.08);
 	transform: translateY(-1px);
 }
 
 .add-office-form__confirm:disabled {
-	background: #bcc2f3;
+	background: #d1d5db;
 	cursor: not-allowed;
 	transform: none;
 }
 
-.add-office-form__confirm:disabled:hover {
-	background: #bcc2f3;
-	filter: none;
+// Existing Markers Styles
+.add-office-existing-markers {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.add-office-marker-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 12px;
+	background-color: #f3f4f6;
+	border-radius: 8px;
+	border-left: 3px solid #f58a2a;
+	gap: 8px;
+}
+
+.add-office-marker-item__info {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.add-office-marker-item__name {
+	font-size: 13px;
+	font-weight: 600;
+	color: #111111;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.add-office-marker-item__address {
+	font-size: 12px;
+	color: #6b7280;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.add-office-marker-item__contact {
+	font-size: 11px;
+	color: #9ca3af;
+	white-space: nowrap;
+	flex-shrink: 0;
 }
 
 // Gallery Panel Styles
@@ -3674,7 +4201,7 @@
 @media (max-width: 900px) {
 	.add-office-modal {
 		width: min(760px, 96vw);
-		height: min(96vh, 940px);
+		height: min(96vh, 840px);
 	}
 
 	.add-office-modal__layout {
@@ -3928,7 +4455,7 @@
 
 	.add-office-form__input {
 		font-size: 15px;
-		height: 44px;
+		height: 40px;
 	}
 
 	.add-office-form__confirm {

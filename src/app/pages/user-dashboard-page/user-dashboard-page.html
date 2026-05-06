@@ -49,10 +49,10 @@
 					<span class="dot"></span>
 					Sessions
 				</button>
-				<button class="side-link" type="button" [class.is-active]="activePanel === 'sessionImage'" (click)="setPanel('sessionImage')">
+				<!-- <button class="side-link" type="button" [class.is-active]="activePanel === 'sessionImage'" (click)="setPanel('sessionImage')">
 					<span class="dot"></span>
 					Session Images
-				</button>
+				</button> -->
 				<button class="side-link" type="button" [class.is-active]="activePanel === 'allSessionImages'" (click)="setPanel('allSessionImages')">
 					<span class="dot"></span>
 					Gallery
@@ -78,6 +78,10 @@
 				<button class="side-link" type="button" [class.is-active]="activePanel === 'network'" (click)="setPanel('network')">
 					<span class="dot"></span>
 					Map
+				</button>
+				<button class="side-link" type="button" (click)="goLandingPage()">
+					<span class="dot"></span>
+					Home
 				</button>
 				<!-- <button class="side-link" type="button" [class.is-active]="activePanel === 'chat'" (click)="setPanel('chat')">
 					<span class="dot"></span>
@@ -109,14 +113,14 @@
 		/>
 
 		<!-- Hero Section with Title -->
-		<div class="content__hero" *ngIf="activePanel === 'sessions' || activePanel === 'sessionImage' || activePanel === 'allSessionImages' || activePanel === 'officeLocation'">
+		<div class="content__hero" *ngIf="activePanel === 'sessionImage'">
 			<div class="content__hero-copy">
 				<h2>{{ panelHeaderTitle }}</h2>
 			</div>
 		</div>
 
 		<!-- Session/Gallery Header with Search and Controls -->
-		<div class="content__header content__header--sessions" *ngIf="activePanel === 'sessions' || activePanel === 'sessionImage' || activePanel === 'allSessionImages' || activePanel === 'officeLocation'">
+		<div class="content__header content__header--sessions" *ngIf="activePanel === 'sessionImage'">
 			<div class="content__header-search">
 				<svg class="content__header-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 					<path d="M11 19C15.4183 19 19 15.4183 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>

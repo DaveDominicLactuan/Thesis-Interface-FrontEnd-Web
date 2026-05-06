@@ -1,0 +1,50 @@
+<div class="dashboard-map">
+  <button 
+    class="dashboard-map__trigger" 
+    type="button" 
+    (click)="openPicker()"
+    aria-label="Open location map picker"
+  >
+    {{ currentLocationText }}
+  </button>
+
+  <div class="dashboard-map__overlay" *ngIf="isPickerOpen" (click)="closePicker()">
+    <div class="dashboard-map__panel" (click)="$event.stopPropagation()">
+      <div class="dashboard-map__header">
+        <h3>Select Location</h3>
+        <button 
+          class="dashboard-map__close" 
+          type="button" 
+          (click)="closePicker()"
+          aria-label="Close map picker"
+        >
+          ✕
+        </button>
+      </div>
+
+      <p class="dashboard-map__panel-hint">Click anywhere on the map to place a marker and capture coordinates.</p>
+
+      <div #pickerMapContainer class="dashboard-map__picker-map" role="region" aria-label="Location picker map"></div>
+
+      <p class="dashboard-map__coords" *ngIf="pendingLocation">{{ pendingLocationText }}</p>
+
+      <div class="dashboard-map__actions">
+        <button 
+          class="dashboard-map__button dashboard-map__button--secondary" 
+          type="button" 
+          (click)="closePicker()"
+        >
+          Cancel
+        </button>
+        <button 
+          class="dashboard-map__button" 
+          type="button" 
+          [disabled]="!pendingLocation" 
+          (click)="confirmLocation()"
+        >
+          Confirm Location
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,6 +1,19 @@
 <section class="profile-page">
-	<ng-container *ngIf="userProfiles$ | async as userProfiles">
-		<section class="profile-card" *ngIf="userProfiles[0] as selectedProfile; else noProfileState">
+	<!-- Loading State -->
+	<div class="profile-loading" *ngIf="isProfileLoading">
+		<div class="loading-spinner"></div>
+		<p>Loading your profile...</p>
+	</div>
+
+	<!-- Error State -->
+	<div class="profile-error" *ngIf="profileLoadError && !isProfileLoading">
+		<div class="error-icon">⚠️</div>
+		<p>{{ profileLoadError }}</p>
+		<button type="button" (click)="closeProfilePage()">Return to Dashboard</button>
+	</div>
+
+	<ng-container *ngIf="!isProfileLoading && !profileLoadError && selectedProfile">
+		<section class="profile-card" *ngIf="selectedProfile as selectedProfile; else noProfileState">
 			<button class="profile-card__close" type="button" (click)="closeProfilePage()" aria-label="Close profile window">✕</button>
 			<div class="profile-card__decor profile-card__decor--dots" aria-hidden="true"></div>
 			<div class="profile-card__decor profile-card__decor--orb" aria-hidden="true"></div>

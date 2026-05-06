@@ -1,7 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { Observable, tap } from 'rxjs';
+import { Firestore, collection, collectionData, doc, docData, getDoc } from '@angular/fire/firestore';
+import { Observable, tap, switchMap, of } from 'rxjs';
 import { Timestamp } from 'firebase/firestore';
 
 type UserProfile = {
@@ -59,44 +59,89 @@ type SessionImageAsset = {
   templateUrl: './profile-page.html',
   styleUrl: './profile-page.scss',
 })
-export class ProfilePage {
+export class ProfilePage implements OnInit {
   requestedTimePlaceholder = 'Date and Time';
-  userProfiles$: Observable<UserProfile[]>;
+  selectedProfile: UserProfile | null = null;
+  currentUserId: string | null = null;
   showAdvancedOptions = false;
+  isProfileLoading = false;
+  profileLoadError: string | null = null;
 
   constructor(
     private firestore: Firestore,
     private router: Router,
-  ) {
-    const usersRef = collection(this.firestore, 'users');
-    this.userProfiles$ = (collectionData(usersRef, { idField: 'id' }) as Observable<UserProfile[]>).pipe(
-      tap({
-        next: (users) => {
-          console.log('[ProfilePage] users collection loaded:', users);
-          if (!users.length) {
-            console.warn('[ProfilePage] users collection is empty.');
-          }
-        },
-        error: (err) => {
-          console.error('[ProfilePage] users collection load failed:', err);
-        }
-      })
-    );
+  ) {}
+
+  ngOnInit(): void {
+    this.loadCurrentUserProfile();
+  }
+
+  /**
+   * Load the currently logged-in user's profile from Firestore
+   * Uses userId stored in sessionStorage or localStorage
+   */
+  private async loadCurrentUserProfile(): Promise<void> {
+    try {
+      // Try to get userId from session storage first, then local storage
+      const sessionUserId = sessionStorage.getItem('userId');
+      const localUserId = localStorage.getItem('userId');
+      this.currentUserId = sessionUserId || localUserId;
+
+      if (!this.currentUserId) {
+        console.warn('[ProfilePage] No userId found in storage. Redirecting to Dashboard.');
+        this.profileLoadError = 'No user session found. Please log in again.';
+        this.selectedProfile = null;
+        return;
+      }
+
+      console.log('[ProfilePage] Loading profile for userId:', this.currentUserId);
+      this.isProfileLoading = true;
+      this.profileLoadError = null;
+
+      // Load the specific user document from Firestore using Promise-based getDoc
+      const userDocRef = doc(this.firestore, 'users', this.currentUserId);
+      const docSnapshot = await getDoc(userDocRef);
+
+      if (docSnapshot.exists()) {
+        const user = { id: docSnapshot.id, ...docSnapshot.data() } as UserProfile;
+        console.log('[ProfilePage] User profile loaded successfully:', user);
+        this.selectedProfile = user;
+        this.isProfileLoading = false;
+      } else {
+        console.warn('[ProfilePage] User document does not exist for userId:', this.currentUserId);
+        this.profileLoadError = 'User profile not found.';
+        this.selectedProfile = null;
+        this.isProfileLoading = false;
+      }
+    } catch (err) {
+      console.error('[ProfilePage] Error loading user profile:', err);
+      this.isProfileLoading = false;
+      this.profileLoadError = 'Failed to load user profile. Please try again.';
+      this.selectedProfile = null;
+    }
   }
 
   closeProfilePage(): void {
-    this.router.navigate(['/Dashboard']);
+    // Navigate back to Dashboard (admin) or UserDashboard (regular user)
+    const sessionUserData = sessionStorage.getItem('userData') || localStorage.getItem('userData');
+    try {
+      const userData = sessionUserData ? JSON.parse(sessionUserData) : null;
+      const isAdmin = userData?.isAdmin || false;
+      const route = isAdmin ? '/Dashboard' : '/UserDashboard';
+      this.router.navigate([route]);
+    } catch (err) {
+      console.warn('[ProfilePage] Error parsing user data, defaulting to Dashboard:', err);
+      this.router.navigate(['/Dashboard']);
+    }
   }
 
-  getFullName(profile: UserProfile | null | undefined) {
+  getFullName(profile: UserProfile | null | undefined): string {
     if (!profile) {
       return 'Firstname And lastname';
     }
-
-    const firstName = profile.firstName?.trim() || '';
-    const lastName = profile.lastName?.trim() || '';
-    const fullName = `${firstName} ${lastName}`.trim();
-    return fullName || 'Firstname And lastname';
+    const firstName = profile.firstName || '';
+    const lastName = profile.lastName || '';
+    return `${firstName} ${lastName}`.trim() || 'User';
   }
 
   getProfileInitials(profile: UserProfile | null | undefined): string {

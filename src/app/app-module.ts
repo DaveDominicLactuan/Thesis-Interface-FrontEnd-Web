@@ -20,6 +20,7 @@ import { UserDashboardPage } from './pages/user-dashboard-page/user-dashboard-pa
 import { MapTestComponent } from './components/map-test/map-test';
 import { LeafletMapComponent } from './components/leaflet-map/leaflet-map';
 import { RegistrationLeafletMapComponent } from './components/registration-leaflet-map/registration-leaflet-map';
+import { DashboardLeafletMapComponent } from './components/dashboard-leaflet-map/dashboard-leaflet-map';
 import { AboutUsPage } from './pages/about-us-page/about-us-page';
 import { ContactPage } from './pages/contact-page/contact-page';
 
@@ -36,6 +37,7 @@ import { ContactPage } from './pages/contact-page/contact-page';
     MapTestComponent,
     LeafletMapComponent,
     RegistrationLeafletMapComponent,
+    DashboardLeafletMapComponent,
     AboutUsPage,
     ContactPage
   ],

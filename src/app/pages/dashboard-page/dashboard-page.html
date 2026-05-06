@@ -7,6 +7,9 @@
 		</div>
 	</header> -->
 	
+	<div class="dashboard__navbar">
+		<app-navbar></app-navbar>
+	</div>
 
 	<div class="layout">
 		<aside class="sidebar">
@@ -82,8 +85,8 @@
 					<!-- <p>{{ panelSubtitle }}</p> -->
 				</div>
 
-				<div class="content__hero-actions" *ngIf="activePanel === 'accounts' || activePanel === 'softDeletedAccounts' || activePanel === 'pending'">
-					<div class="content__hero-search">
+				<div class="content__hero-actions" *ngIf="activePanel === 'accounts' || activePanel === 'softDeletedAccounts' || activePanel === 'pending' || activePanel === 'officeLocation'">
+					<div class="content__hero-search" *ngIf="activePanel !== 'officeLocation'">
 						<svg class="content__hero-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 							<path d="M11 19C15.4183 19 19 15.4183 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 							<path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -102,6 +105,7 @@
 						type="button"
 						(click)="openFilterModal()"
 						aria-label="Open filter"
+						*ngIf="activePanel !== 'officeLocation'"
 					>
 						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
 							<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
@@ -119,10 +123,23 @@
 						</svg>
 						<span>Add Account</span>
 					</a>
+
+					<button
+						*ngIf="activePanel === 'officeLocation'"
+						class="office-panel__add content__hero-action content__hero-action--primary"
+						type="button"
+						(click)="openAddOfficeModal()"
+						aria-label="Add office location"
+					>
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<path d="M12 5v14M5 12h14" stroke-linecap="round" stroke-linejoin="round" />
+						</svg>
+						<span>Add Office</span>
+					</button>
 				</div>
 			</div>
 
-			<div class="content__header content__header--sessions" *ngIf="activePanel !== 'allSessionImages' && activePanel !== 'network'">
+			<div class="content__header content__header--sessions" *ngIf="activePanel === 'sessions'">
 				<div class="content__header-search">
 					<svg class="content__header-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 						<path d="M11 19C15.4183 19 19 15.4183 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -402,75 +419,128 @@
 
 			<ng-container *ngIf="pendingAccounts$ | async as pendingAccounts">
 				<ng-container *ngIf="activePanel === 'pending'">
-					<ng-container *ngIf="selectedPendingAccount; else pendingList">
-						<section class="pending-detail">
-							<header class="pending-detail__header">
-								<div class="pending-detail__identity">
-									<div class="pending-detail__avatar"></div>
-									<div>
-										<h3>{{ getFullName(selectedPendingAccount) }}</h3>
-										<p>{{ selectedPendingAccount.email || 'email' }}</p>
-									</div>
-								</div>
-							</header>
-
-							<div class="pending-detail__grid">
-								<div class="field">
-									<label>First Name</label>
-									<input type="text" [value]="selectedPendingAccount.firstName || ''" placeholder="placeholder" readonly />
-								</div>
-								<div class="field">
-									<label>Last Name</label>
-									<input type="text" [value]="selectedPendingAccount.lastName || ''" placeholder="placeholder" readonly />
-								</div>
-								<div class="field">
-									<label>Email</label>
-									<input type="text" [value]="selectedPendingAccount.email || ''" placeholder="placeholder" readonly />
-								</div>
-								<div class="field">
-									<label>Address</label>
-									<input type="text" placeholder="placeholder" readonly />
-								</div>
-								<div class="field">
-									<label>PRC</label>
-									<input type="text" placeholder="placeholder" readonly />
-								</div>
-								<div class="field">
-									<label>Requested Time</label>
-									<input type="text" [value]="formatCreatedAt(selectedPendingAccount.createdAt)" placeholder="placeholder" readonly />
-								</div>
-								<div class="field">
-									<label>Status</label>
-									<input type="text" [value]="selectedPendingAccount.status || 'pending'" placeholder="placeholder" readonly />
-								</div>
-								<div class="pending-detail__actions">
-									<button class="detail-button" type="button" (click)="finalizePendingAccount()">Finalize & Confirm Registration</button>
-								</div>
+					<section class="account-list" *ngIf="!selectedPendingAccount">
+						<article
+							class="account-row"
+							*ngFor="let profile of applyFilters(pendingAccounts)"
+							(click)="openPendingProfileModal(profile)"
+							role="button"
+							tabindex="0"
+							(keydown.enter)="openPendingProfileModal(profile)"
+							(keydown.space)="$event.preventDefault(); openPendingProfileModal(profile)"
+						>
+							<div class="account-row__avatar" aria-hidden="true">{{ getProfileInitials(profile) }}</div>
+							<div class="account-row__body">
+								<h3>{{ getFullName(profile) }}</h3>
+								<p>{{ profile.email || 'email' }}</p>
 							</div>
-						</section>
-					</ng-container>
-
-					<ng-template #pendingList>
-						<section class="list">
-							<article
-								class="card"
-								*ngFor="let profile of applyFilters(pendingAccounts)"
-								[class.is-selected]="selectedPendingAccount?.id === profile.id"
-								(click)="setSelectedPendingAccount(profile)"
-							>
-								<div class="avatar"></div>
-								<div class="card__rows">
-									<p><strong>Full Name:</strong> {{ getFullName(profile) }}</p>
-									<p><strong>Requested Time:</strong> {{ formatCreatedAt(profile.createdAt) }}</p>
-									<p><strong>Email:</strong> {{ profile.email || 'email' }}</p>
-									<p><strong>Status:</strong> {{ profile.status || 'pending' }}</p>
-								</div>
-							</article>
-							<p class="empty-state" *ngIf="!applyFilters(pendingAccounts).length">No pending accounts found.</p>
-						</section>
-					</ng-template>
+							<div class="account-row__meta">
+								<span class="account-row__meta-label">Pending</span>
+								<span class="account-row__meta-value">{{ formatCreatedAt(profile.createdAt) }}</span>
+							</div>
+						</article>
+						<p class="empty-state" *ngIf="!applyFilters(pendingAccounts).length">No pending accounts found.</p>
+					</section>
 				</ng-container>
 			</ng-container>
+
+			<!-- Pending Account Profile Modal - Unique Design -->
+			<div class="pending-account-profile-overlay" *ngIf="showPendingProfileModal && selectedPendingAccount" (click)="closePendingProfileModal()" aria-modal="true" role="dialog" aria-label="Pending account details">
+				<div class="pending-account-profile-modal" (click)="$event.stopPropagation()">
+					<button class="pending-account-profile-modal__close" type="button" (click)="closePendingProfileModal()" aria-label="Close profile window">✕</button>
+
+					<!-- Header Section -->
+					<div class="pending-account-profile-modal__header">
+						<div class="pending-account-profile-modal__avatar" aria-hidden="true">{{ getProfileInitials(selectedPendingAccount) }}</div>
+						<div class="pending-account-profile-modal__info">
+							<h2>{{ getFullName(selectedPendingAccount) }}</h2>
+							<p>{{ selectedPendingAccount.email || 'email' }}</p>
+						</div>
+						<button class="pending-account-profile-modal__edit-btn" type="button" (click)="finalizePendingAccount()" [disabled]="isFinalizingPendingAccount">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+								<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"></path>
+							</svg>
+							<span>{{ isFinalizingPendingAccount ? 'Registering...' : 'Register Account' }}</span>
+						</button>
+					</div>
+
+					<!-- Form Grid Section -->
+					<div class="pending-account-profile-modal__form-section">
+						<div class="pending-account-profile-modal__form-grid">
+							<div class="pending-account-profile-modal__field">
+								<label>First Name</label>
+								<input type="text" [value]="selectedPendingAccount.firstName || ''" readonly />
+							</div>
+							<div class="pending-account-profile-modal__field">
+								<label>Last Name</label>
+								<input type="text" [value]="selectedPendingAccount.lastName || ''" readonly />
+							</div>
+							<div class="pending-account-profile-modal__field">
+								<label>Email</label>
+								<input type="text" [value]="selectedPendingAccount.email || ''" readonly />
+							</div>
+							<div class="pending-account-profile-modal__field">
+								<label>Address</label>
+								<input type="text" placeholder="N/A" readonly />
+							</div>
+							<div class="pending-account-profile-modal__field">
+								<label>PRC</label>
+								<input type="text" placeholder="placeholder" readonly />
+							</div>
+							<div class="pending-account-profile-modal__field">
+								<label>Requested Time</label>
+								<input type="text" [value]="formatCreatedAt(selectedPendingAccount.createdAt)" readonly />
+							</div>
+						</div>
+
+						<!-- Status Badge -->
+						<div class="pending-account-profile-modal__status">
+							<span class="pending-account-profile-modal__status-badge">{{ selectedPendingAccount.status || 'pending' }}</span>
+						</div>
+					</div>
+
+					<!-- Advanced Options -->
+					<button class="pending-account-profile-modal__advanced-toggle" type="button" (click)="togglePendingProfileAdvancedOptions($event)">
+						<span>Advanced Options</span>
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"></path>
+						</svg>
+					</button>
+
+					<div class="pending-account-profile-modal__advanced" *ngIf="pendingProfileAdvancedOptionsOpen">
+						<div class="pending-account-profile-modal__advanced-item">
+							<span>Account ID</span>
+							<strong>{{ selectedPendingAccount.id || 'N/A' }}</strong>
+						</div>
+						<div class="pending-account-profile-modal__advanced-item">
+							<span>Status</span>
+							<strong>{{ selectedPendingAccount.status || 'pending' }}</strong>
+						</div>
+					</div>
+
+					<!-- Associated Office Locations -->
+					<ng-container *ngIf="selectedPendingAccountOfficeMarkers$ | async as officeMarkers">
+						<div *ngIf="officeMarkers.length > 0" class="pending-account-profile-modal__locations">
+							<h3 class="pending-account-profile-modal__locations-title">Associated Locations</h3>
+							<div class="pending-account-profile-modal__locations-list">
+								<div class="pending-account-profile-modal__location-item" *ngFor="let marker of officeMarkers">
+									<div class="pending-account-profile-modal__location-icon" aria-hidden="true">
+										<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+											<path d="M12 21s6-4.35 6-10a6 6 0 1 0-12 0c0 5.65 6 10 6 10Z"></path>
+											<circle cx="12" cy="11" r="2"></circle>
+										</svg>
+									</div>
+									<div class="pending-account-profile-modal__location-info">
+										<strong>{{ marker.locationName || 'N/A' }}</strong>
+										<p>{{ marker.address || 'N/A' }}</p>
+										<p class="pending-account-profile-modal__location-contact">{{ marker.contactInfo || 'N/A' }}</p>
+									</div>
+								</div>
+							</div>
+						</div>
+					</ng-container>
+				</div>
+			</div>
 
 			<section class="office-panel" *ngIf="activePanel === 'officeLocation'">
 				<div class="office-panel__header">
@@ -526,65 +596,153 @@
 				<div class="add-office-modal" (click)="$event.stopPropagation()">
 					<form class="add-office-form" (submit)="confirmAddOffice($event)">
 						<div class="add-office-modal__layout">
-							<section class="add-office-map-panel">
-								<p class="add-office-map-panel__hint">Click on the map to place a marker</p>
-								<div class="add-office-form__map">
-									<app-registration-leaflet-map (locationSelected)="onOfficeLocationSelected($event)"></app-registration-leaflet-map>
+							<!-- Left Panel: Account List -->
+							<section class="add-office-accounts-panel">
+								<h3 class="add-office-accounts-panel__title">Account List</h3>
+								<div class="add-office-accounts-list">
+									<ng-container *ngIf="userProfiles$ | async as userProfiles">
+										<button
+											type="button"
+											class="add-office-account-item"
+											*ngFor="let user of officeSelectableUsers(userProfiles)"
+											[class.is-selected]="selectedOfficeUserId === user.id"
+											(click)="selectOfficeUser(user.id)"
+										>
+											<div class="add-office-account-item__avatar">{{ getProfileInitials(user) }}</div>
+											<div class="add-office-account-item__info">
+												<div class="add-office-account-item__name">{{ getFullName(user) }}</div>
+												<div class="add-office-account-item__email">{{ user.email }}</div>
+											</div>
+										</button>
+									</ng-container>
 								</div>
 							</section>
 
-							<section class="add-office-fields-panel">
-								<h2 class="add-office-modal__title">Place Marker &amp; Assign User</h2>
+							<!-- Right Panel: Form -->
+							<section class="add-office-form-panel">
+								<div class="add-office-form-panel__inner">
+									<h2 class="add-office-modal__title">Add Address</h2>
 
-								<div class="add-office-form__field">
-									<label class="add-office-form__label">Assign to User</label>
-									<ng-container *ngIf="userProfiles$ | async as userProfiles">
-										<select
-											class="add-office-form__input add-office-form__select"
-											name="assignedUserId"
-											[ngModel]="selectedOfficeUserId"
-											(ngModelChange)="selectOfficeUser($event)"
-											[disabled]="!isOfficeAdmin"
-										>
-											<option [ngValue]="null" *ngIf="isOfficeAdmin">Select account</option>
-											<option *ngFor="let user of officeSelectableUsers(userProfiles)" [ngValue]="user.id">
-												{{ getFullName(user) }} ({{ user.email || 'email' }})
-											</option>
-										</select>
+									<!-- Basic Information Section -->
+									<div class="add-office-section">
+										<div class="add-office-section__header">
+											<span class="add-office-section__icon">📍</span>
+											<h3 class="add-office-section__title">Basic Information</h3>
+										</div>
+
+										<div class="add-office-form__row">
+											<div class="add-office-form__field">
+												<label class="add-office-form__label">Location/Office Name:</label>
+												<input
+													class="add-office-form__input"
+													type="text"
+													[(ngModel)]="newOfficeForm.locationName"
+													name="locationName"
+													placeholder="Enter location or office name"
+													autocomplete="off"
+												/>
+											</div>
+
+											<div class="add-office-form__field">
+												<label class="add-office-form__label">Contact Info</label>
+												<input
+													class="add-office-form__input"
+													type="text"
+													[(ngModel)]="newOfficeForm.contactInfo"
+													name="contactInfo"
+													placeholder="Enter contact information"
+													autocomplete="off"
+												/>
+											</div>
+										</div>
+
+										<div class="add-office-form__row">
+											<div class="add-office-form__field">
+												<label class="add-office-form__label">Available Time:</label>
+												<input
+													class="add-office-form__input"
+													type="text"
+													[(ngModel)]="newOfficeForm.availableTime"
+													name="availableTime"
+													placeholder="Enter available time"
+													autocomplete="off"
+												/>
+											</div>
+
+											<div class="add-office-form__field">
+												<label class="add-office-form__label">Email address <span class="add-office-form__optional">*Optional</span></label>
+												<input
+													class="add-office-form__input"
+													type="email"
+													[(ngModel)]="newOfficeForm.email"
+													name="email"
+													placeholder="Enter email address"
+													autocomplete="off"
+												/>
+											</div>
+										</div>
+									</div>
+
+									<!-- Address & Location Section -->
+									<div class="add-office-section">
+										<div class="add-office-section__header">
+											<span class="add-office-section__icon">📍</span>
+											<h3 class="add-office-section__title">Address &amp; Location</h3>
+										</div>
+
+										<div class="add-office-form__field">
+											<label class="add-office-form__label">Address</label>
+											<input
+												class="add-office-form__input"
+												type="text"
+												[(ngModel)]="newOfficeForm.address"
+												name="address"
+												placeholder="Enter full address"
+												autocomplete="off"
+											/>
+										</div>
+
+										<div class="add-office-map-container">
+											<div class="add-office-map-hint">Select location on the map</div>
+											<div class="add-office-form__map">
+												<app-dashboard-leaflet-map (locationSelected)="onOfficeLocationSelected($event)"></app-dashboard-leaflet-map>
+											</div>
+										</div>
+									</div>
+
+									<!-- Existing Markers Section -->
+									<ng-container *ngIf="selectedUserOfficeMarkers$ | async as selectedUserMarkers">
+										<div *ngIf="selectedUserMarkers.length > 0" class="add-office-section">
+											<div class="add-office-section__header">
+												<span class="add-office-section__icon">📌</span>
+												<h3 class="add-office-section__title">Existing Locations</h3>
+											</div>
+
+											<div class="add-office-existing-markers">
+												<div *ngFor="let marker of selectedUserMarkers" class="add-office-marker-item">
+													<div class="add-office-marker-item__info">
+														<div class="add-office-marker-item__name">{{ marker.locationName }}</div>
+														<div class="add-office-marker-item__address">{{ marker.address }}</div>
+													</div>
+													<div class="add-office-marker-item__contact">{{ marker.email }}</div>
+												</div>
+											</div>
+										</div>
 									</ng-container>
-								</div>
 
-								<div class="add-office-form__field">
-									<label class="add-office-form__label">Location/Office Name</label>
-									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.locationName" name="locationName" autocomplete="off" />
+									<button
+										class="add-office-form__confirm"
+										type="submit"
+										[disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)"
+										[attr.aria-disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)"
+									>
+										<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+											<path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2Z" fill="currentColor"></path>
+											<path d="m9 12 2 2 4-4" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"></path>
+										</svg>
+										Confirm Address
+									</button>
 								</div>
-
-								<div class="add-office-form__field">
-									<label class="add-office-form__label">Address</label>
-									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.address" name="address" autocomplete="off" />
-								</div>
-
-								<div class="add-office-form__field">
-									<label class="add-office-form__label">Contact Info</label>
-									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.contactInfo" name="contactInfo" autocomplete="off" />
-								</div>
-
-								<div class="add-office-form__field">
-									<label class="add-office-form__label">Email address <span class="add-office-form__optional">*Optional</span></label>
-									<input class="add-office-form__input" type="email" [(ngModel)]="newOfficeForm.email" name="email" autocomplete="off" />
-								</div>
-
-								<div class="add-office-form__field">
-									<label class="add-office-form__label">Available Time</label>
-									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.availableTime" name="availableTime" autocomplete="off" />
-								</div>
-
-								<div class="add-office-form__field">
-									<label class="add-office-form__label">Unavailable Time</label>
-									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.unavailableTime" name="unavailableTime" autocomplete="off" />
-								</div>
-
-								<button class="add-office-form__confirm" type="submit" [disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)" [attr.aria-disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)">Save Marker</button>
 							</section>
 						</div>
 					</form>
@@ -1241,7 +1399,3 @@
 		</main>
 	</div>
 </section>
-
-<div class="dashboard__navbar">
-		<app-navbar></app-navbar>
-	</div>

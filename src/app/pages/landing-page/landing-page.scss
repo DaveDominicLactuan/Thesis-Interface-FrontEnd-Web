@@ -17,6 +17,7 @@
 .landing > :not(.landing__navbar) {
 	position: relative;
 	z-index: 1;
+	top: 25px
 }
 
 .landing__navbar {
@@ -41,6 +42,7 @@
 	grid-template-columns: minmax(320px, 1fr) minmax(360px, 0.95fr);
 	gap: 20px 34px;
 	align-items: start;
+	
 }
 
 .hero-left {
@@ -91,7 +93,7 @@
 	width: min(920px, 100%);
 	border-radius: 8px;
 	overflow: hidden;
-	box-shadow: 0 7px 18px rgba(0, 0, 0, 0.15);
+	// box-shadow: 0 7px 18px rgba(0, 0, 0, 0.15);
 }
 
 .hero-image img {
@@ -101,6 +103,7 @@
 	aspect-ratio: 16 / 9;
 	object-fit: cover;
 	filter: saturate(1.07) contrast(0.96);
+	margin-top: 100px;
 }
 
 .features {

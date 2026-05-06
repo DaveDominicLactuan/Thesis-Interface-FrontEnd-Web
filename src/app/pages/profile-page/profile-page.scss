@@ -6,6 +6,86 @@
 	background: linear-gradient(180deg, #fdfbf9 0%, #f7f4f1 100%);
 }
 
+.profile-loading {
+	position: relative;
+	z-index: 10;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 16px;
+	padding: 32px;
+	background: #ffffff;
+	border: 1px solid rgba(17, 24, 39, 0.08);
+	border-radius: 18px;
+	box-shadow: 0 24px 54px rgba(15, 23, 42, 0.12);
+}
+
+.loading-spinner {
+	width: 40px;
+	height: 40px;
+	border: 3px solid rgba(255, 122, 0, 0.1);
+	border-top-color: #ff7a00;
+	border-radius: 50%;
+	animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+	to { transform: rotate(360deg); }
+}
+
+.profile-loading p {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+	color: #667085;
+}
+
+.profile-error {
+	position: relative;
+	z-index: 10;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 16px;
+	padding: 32px;
+	background: #fef2f2;
+	border: 1px solid rgba(239, 68, 68, 0.2);
+	border-radius: 18px;
+	box-shadow: 0 24px 54px rgba(15, 23, 42, 0.12);
+	max-width: 500px;
+}
+
+.error-icon {
+	font-size: 48px;
+}
+
+.profile-error p {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 500;
+	color: #7f1d1d;
+	text-align: center;
+}
+
+.profile-error button {
+	height: 46px;
+	padding: 0 20px;
+	border: 1px solid rgba(239, 68, 68, 0.3);
+	border-radius: 10px;
+	background: #ffffff;
+	color: #7f1d1d;
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.2s ease;
+}
+
+.profile-error button:hover {
+	background: #fef2f2;
+}
+
 .profile-page {
 	position: relative;
 	top: -25px;
