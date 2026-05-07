@@ -19,7 +19,7 @@
 			<!-- <button class="menu-btn" aria-label="Open navigation" (click)="goToUserDashboardAdmin2($event)">⟨≡</button> -->
 
 			<div class="user-menu-container">
-				<div class="user-area" (click)="toggleUserMenu($event)" role="button" aria-haspopup="true" [attr.aria-expanded]="showUserMenu">
+				<div class="user-area" (click)="goToProfilePage($event)" role="button" aria-haspopup="true" [attr.aria-expanded]="showUserMenu">
 					<div class="avatar initials">{{user.initials}}</div>
 					<div class="user-text">
 						<div class="name">{{user.displayName}}</div>

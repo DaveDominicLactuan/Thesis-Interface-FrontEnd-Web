@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, ChangeDetectorRef, Inject, Injector, runInInjectionContext } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { Firestore, collection, collectionData, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from '@angular/fire/firestore';
-import { Observable, map, of, tap, from, switchMap, catchError } from 'rxjs';
+import { Observable, map, of, tap, from, switchMap, catchError, firstValueFrom } from 'rxjs';
 import { Timestamp } from 'firebase/firestore';
 import { Auth3Service } from '../../services/auth3';
 import { ImageStorage, StoredImage } from '../../services/image-storage';
@@ -93,7 +93,7 @@ type UserOfficeLocationMarker = UserOfficeLocationMarkerPayload & {
   styleUrl: './dashboard-page.scss',
 })
 export class DashboardPage implements OnInit, OnDestroy {
-  activePanel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'officeLocation' | 'network' | 'allSessionImages' = 'accounts';
+  activePanel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'sessionImage' | 'officeLocation' | 'network' | 'allSessionImages' = 'accounts';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   isOfficeAdmin = false;
@@ -109,7 +109,9 @@ export class DashboardPage implements OnInit, OnDestroy {
   sessionAssets$!: Observable<SessionImageAsset[]>;
   userGalleryImages$: Observable<StoredImage[]> = of([]);
   officeMarkers$: Observable<UserOfficeLocationMarker[]> = of([]);
-  selectedSession: SessionImage | null = null;
+  selectedSessionForImages: SessionImage | null = null;
+  selectedSessionImage: SessionImageAsset | null = null;
+  selectedSessionImages: SessionImageAsset[] = [];
   selectedPendingAccount: PendingAccount | null = null;
   selectedAccountProfile: UserProfile | null = null;
   selectedAccountProfileUserId: string | null = null;
@@ -120,6 +122,11 @@ export class DashboardPage implements OnInit, OnDestroy {
   selectedPendingAccountOfficeMarkers$: Observable<UserOfficeLocationMarkerPayload[]> = of([]);
   isFinalizingPendingAccount = false;
   showAddOfficeModal = false;
+  showAddOfficeMapModal = false;
+  // Location account modal for office markers
+  showLocationAccountModal = false;
+  selectedLocationAccountMarker: UserOfficeLocationMarker | null = null;
+  isDeletingLocation = false;
   showHardDeletePrompt = false;
   hardDeleteConfirmed = false;
   hardDeleteTarget: UserProfile | null = null;
@@ -345,7 +352,8 @@ export class DashboardPage implements OnInit, OnDestroy {
   private async isCurrentUserAdmin(): Promise<boolean> {
     try {
       const userProfile = await this.auth3.getUserProfile();
-      return userProfile?.isAdmin === true;
+      const role = (userProfile?.role || '').toString().trim().toLowerCase();
+      return userProfile?.isAdmin === true || userProfile?.isAdmin === 'true' || role === 'admin' || role === 'administrator';
     } catch (error) {
       console.warn('[DashboardPage] Failed to check admin status:', error);
       return false;
@@ -394,8 +402,16 @@ export class DashboardPage implements OnInit, OnDestroy {
       this.newOfficeForm.address,
       this.newOfficeForm.contactInfo,
       this.newOfficeForm.availableTime,
-      this.newOfficeForm.unavailableTime,
     ].every((value) => value.trim().length > 0);
+  }
+
+  get canSubmitOfficeForm(): boolean {
+    const currentUserId = this.currentUserId ?? this.auth3.getCurrentUser()?.uid ?? null;
+    const hasValidOwner = this.isOfficeAdmin
+      ? !!(this.selectedOfficeUserId || currentUserId)
+      : !!currentUserId;
+
+    return this.isOfficeFormComplete && hasValidOwner;
   }
 
   getFullName(profile: UserProfile | any) {
@@ -495,6 +511,48 @@ export class DashboardPage implements OnInit, OnDestroy {
         return of([]);
       })
     );
+  }
+
+  // --- Location Account Modal Methods ---
+  openLocationAccountModal(marker: UserOfficeLocationMarker, event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    console.log('[OfficePanel] openLocationAccountModal marker:', marker);
+    this.selectedLocationAccountMarker = marker;
+    this.showLocationAccountModal = true;
+    try {
+      this.cdr.detectChanges();
+    } catch (e) {
+      // detectChanges may throw if change detection is already running; ignore safe fallback
+    }
+  }
+
+  closeLocationAccountModal(): void {
+    this.showLocationAccountModal = false;
+    this.selectedLocationAccountMarker = null;
+  }
+
+  async deleteLocationAccount(marker?: UserOfficeLocationMarker): Promise<void> {
+    const target = marker || this.selectedLocationAccountMarker;
+    if (!target || !target.id) {
+      console.warn('[OfficePanel] No marker selected for deletion.');
+      this.closeLocationAccountModal();
+      return;
+    }
+
+    this.isDeletingLocation = true;
+    try {
+      await deleteDoc(doc(this.firestore, 'userOfficeLocationMarker', target.id));
+      console.log('[OfficePanel] Deleted office marker:', target.id);
+      this.closeLocationAccountModal();
+      this.loadCurrentUserOfficeMarkers();
+    } catch (err) {
+      console.error('[OfficePanel] Failed to delete office marker:', err);
+    } finally {
+      this.isDeletingLocation = false;
+    }
   }
 
   private resolveSelectedAccountProfileUser(): UserProfile | null {
@@ -725,6 +783,9 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   openAddOfficeModal(): void {
+    const role = (this.userProfile?.role || '').toString().trim().toLowerCase();
+    this.isOfficeAdmin = this.userProfile?.isAdmin === true || this.userProfile?.isAdmin === 'true' || role === 'admin' || role === 'administrator';
+
     if (!this.isOfficeAdmin) {
       this.selectedOfficeUserId = this.currentUserId;
     }
@@ -733,6 +794,7 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   closeAddOfficeModal(): void {
     this.showAddOfficeModal = false;
+    this.showAddOfficeMapModal = false;
     this.selectedOfficeUserId = null;
     this.selectedUserOfficeMarkers$ = of([]);
     this.newOfficeForm = {
@@ -746,6 +808,14 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.selectedOfficeCoordinates = null;
   }
 
+  openAddOfficeMapModal(): void {
+    this.showAddOfficeMapModal = true;
+  }
+
+  closeAddOfficeMapModal(): void {
+    this.showAddOfficeMapModal = false;
+  }
+
   onOfficeLocationSelected(coords: DashboardMapCoordinates): void {
     this.selectedOfficeCoordinates = coords;
     console.log('[OfficePanel] Location selected - latitude:', coords.latitude, 'longitude:', coords.longitude);
@@ -756,6 +826,13 @@ export class DashboardPage implements OnInit, OnDestroy {
       return;
     }
 
+    if (this.selectedOfficeUserId === userId) {
+      this.selectedOfficeUserId = null;
+      this.selectedUserOfficeMarkers$ = of([]);
+      this.newOfficeForm.email = '';
+      return;
+    }
+
     const currentUserId = this.currentUserId ?? this.auth3.getCurrentUser()?.uid ?? null;
     if (!this.isOfficeAdmin && currentUserId !== userId) {
       console.warn('[OfficePanel] Non-admin users can only select their own account.');
@@ -763,6 +840,9 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
 
     this.selectedOfficeUserId = userId;
+
+    const selectedUser = this.latestUserProfiles.find((user) => (user.id || user.userID) === userId) || null;
+    this.newOfficeForm.email = selectedUser?.email?.trim() || '';
     
     // Load office markers for the selected user
     this.loadSelectedUserOfficeMarkers(userId);
@@ -862,7 +942,8 @@ export class DashboardPage implements OnInit, OnDestroy {
     const isAdmin = this.isOfficeAdmin || await this.isCurrentUserAdmin();
     this.isOfficeAdmin = isAdmin;
     const currentUserId = this.currentUserId ?? this.auth3.getCurrentUser()?.uid ?? null;
-    const ownerUserId = isAdmin ? this.selectedOfficeUserId : currentUserId;
+    const selectedOwnerId = this.selectedOfficeUserId || currentUserId;
+    const ownerUserId = isAdmin ? selectedOwnerId : currentUserId;
 
     if (!ownerUserId) {
       console.warn('[OfficePanel] Confirm blocked: no valid user selected.');
@@ -888,6 +969,22 @@ export class DashboardPage implements OnInit, OnDestroy {
       this.closeAddOfficeModal();
       this.loadCurrentUserOfficeMarkers();
     } catch (error) {
+      const code = (error as any)?.code || '';
+      if (code.includes('permission-denied') && currentUserId && ownerUserId !== currentUserId) {
+        try {
+          const fallbackPayload: UserOfficeLocationMarkerPayload = {
+            ...payload,
+            userID: currentUserId,
+          };
+          await this.addUserOfficeLocationMarker(fallbackPayload);
+          console.warn('[OfficePanel] Selected account write was denied by Firestore rules. Saved under current signed-in user instead.');
+          this.closeAddOfficeModal();
+          this.loadCurrentUserOfficeMarkers();
+          return;
+        } catch (fallbackError) {
+          console.error('[OfficePanel] Fallback save also failed:', fallbackError);
+        }
+      }
       console.error('[OfficePanel] Failed to save office location marker:', error);
     }
   }
@@ -921,16 +1018,6 @@ export class DashboardPage implements OnInit, OnDestroy {
     return session.createdBy || '(insert email)';
   }
 
-  setSelectedSession(session: SessionImage) {
-    this.selectedSession = session;
-    this.closeSessionCardMenu();
-  }
-
-  clearSelectedSession() {
-    this.selectedSession = null;
-    this.closeSessionCardMenu();
-  }
-
   toggleSessionCardMenu(session: SessionImage, event: Event): void {
     event.stopPropagation();
     const sessionId = session.id || null;
@@ -956,6 +1043,9 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   async onSessionCardMenuAction(action: 'open' | 'delete' | 'info', session: SessionImage, event: Event): Promise<void> {
     event.stopPropagation();
+    if (action === 'open') {
+      this.viewSessionImages(session);
+    }
     if (action === 'delete') {
       console.log('[DashboardPage] the session to delete sessionId:', session.id, 'and sessionName:', session.name);
       this.openSessionDeleteProgress();
@@ -1320,7 +1410,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   private refreshSessionGridAfterDelete(): void {
-    this.clearSelectedSession();
+    this.clearSelectedSessionForImages();
     this.initializeSessionStreams();
     this.cdr.detectChanges();
     console.log('[DashboardPage] session grid and assets re-fetched after delete action.');
@@ -1727,13 +1817,101 @@ export class DashboardPage implements OnInit, OnDestroy {
     });
   }
 
-  selectedSessionImages(images: SessionImageAsset[]) {
-    const sessionId = this.selectedSession?.id;
-    if (!sessionId) {
+  /**
+   * Fetch session images from Firestore collection(users/{userId}/images)
+   * matching imageKey/filename criteria
+   */
+  private async fetchSessionImagesFromFirestore(session: SessionImage): Promise<void> {
+    try {
+      const imageKeys = (session.imageKeys || [])
+        .map((key) => key.trim())
+        .filter((key) => !!key);
+
+      if (!imageKeys.length) {
+        console.log('[DashboardPage] No imageKeys found on session, returning empty images', { sessionId: session.id });
+        this.selectedSessionImages = [];
+        return;
+      }
+
+      console.log('[DashboardPage] Searching in-memory sessionAssets for session images:', {
+        sessionId: session.id,
+        imageKeysRequested: imageKeys,
+      });
+
+      // Read the currently-loaded in-memory session assets from the observable
+      const images: SessionImageAsset[] = this.sessionAssets$ ? await firstValueFrom(this.sessionAssets$) : [];
+      const imageKeySet = new Set(imageKeys);
+
+      // Find matches by filename/fileName
+      const matchedImages = (images || []).filter((image) => {
+        const filename = (image.filename || image.fileName || '').trim();
+        return !!filename && imageKeySet.has(filename);
+      });
+
+      // Log per-key matches
+      const perKeyMatches: Record<string, string[]> = {};
+      for (const key of imageKeys) {
+        perKeyMatches[key] = matchedImages
+          .filter((m) => ((m.filename || m.fileName || '').trim()) === key)
+          .map((m) => m.id || m.filename || m.fileName || 'unknown');
+      }
+
+      console.log('[DashboardPage] In-memory search complete:', {
+        sessionId: session.id,
+        imageKeysRequested: imageKeys.length,
+        imageKeysMatched: matchedImages.length,
+        perKeyMatches,
+      });
+
+      this.selectedSessionImages = matchedImages;
+    } catch (error) {
+      console.error('[DashboardPage] ❌ Error searching in-memory session images:', error);
+      this.selectedSessionImages = [];
+    }
+  }
+
+  getSelectedSessionImagesByImageKeys(images: SessionImageAsset[]): SessionImageAsset[] {
+    const imageKeys = (this.selectedSessionForImages?.imageKeys || [])
+      .map((key) => key.trim())
+      .filter((key) => !!key);
+
+    if (!imageKeys.length) {
       return [];
     }
 
-    return images.filter((image) => image.sessionId === sessionId);
+    const imageKeySet = new Set(imageKeys);
+    return (images || []).filter((image) => {
+      const filename = (image.filename || image.fileName || '').trim();
+      return !!filename && imageKeySet.has(filename);
+    });
+  }
+
+  clearSelectedSessionForImages(): void {
+    this.selectedSessionForImages = null;
+    this.selectedSessionImage = null;
+    this.closeSessionCardMenu();
+  }
+
+  viewSessionImages(session: SessionImage): void {
+    this.selectedSessionForImages = session;
+    this.selectedSessionImage = null;
+    this.selectedSessionImages = [];
+    this.closeSessionCardMenu();
+    console.log('[DashboardPage] Selected session object:', session);
+    // Fetch images from Firestore with imageKey matching
+    this.fetchSessionImagesFromFirestore(session);
+    this.setPanel('sessionImage');
+  }
+
+  selectSessionImageForMetadata(image: SessionImageAsset): void {
+    this.selectedSessionImage = image;
+    console.log('[DashboardPage] Selected image for metadata:', image);
+  }
+
+  backToSessions(): void {
+    this.selectedSessionImage = null;
+    this.selectedSessionForImages = null;
+    this.setPanel('sessions');
   }
 
   getImageUrl(image: SessionImageAsset) {
@@ -1757,13 +1935,16 @@ export class DashboardPage implements OnInit, OnDestroy {
     return image.fileName || image.filename || image.name || image.originalName || 'Img file name';
   }
 
-  setPanel(panel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'officeLocation' | 'network' | 'allSessionImages') {
+  setPanel(panel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'sessionImage' | 'officeLocation' | 'network' | 'allSessionImages') {
     this.activePanel = panel;
     if (panel !== 'accounts') {
       this.closeAccountProfileModal();
     }
-    if (panel !== 'sessions') {
-      this.clearSelectedSession();
+    if (panel !== 'sessions' && panel !== 'sessionImage') {
+      this.clearSelectedSessionForImages();
+    }
+    if (panel !== 'sessionImage') {
+      this.selectedSessionImage = null;
     }
     if (panel !== 'pending') {
       this.clearSelectedPendingAccount();
@@ -1783,7 +1964,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.activeSessionFilter = filter;
     this.activePanel = 'sessions';
     this.closeAccountProfileModal();
-    this.clearSelectedSession();
+    this.clearSelectedSessionForImages();
     this.clearSelectedPendingAccount();
   }
 
@@ -1968,6 +2149,8 @@ export class DashboardPage implements OnInit, OnDestroy {
         return 'Pending Accounts';
       case 'sessions':
         return 'Sessions';
+      case 'sessionImage':
+        return 'Session Images';
       case 'officeLocation':
         return 'Office';
       default:
@@ -1983,6 +2166,8 @@ export class DashboardPage implements OnInit, OnDestroy {
         return 'Pending Accounts';
       case 'sessions':
         return 'Session Catalog';
+      case 'sessionImage':
+        return 'Session Image Objects';
       case 'officeLocation':
         return 'Location and Office Directory';
       default:
@@ -1993,6 +2178,10 @@ export class DashboardPage implements OnInit, OnDestroy {
   get panelPillLabel() {
     if (this.activePanel === 'sessions') {
       return this.sessionPillLabel;
+    }
+
+    if (this.activePanel === 'sessionImage') {
+      return 'Session Images';
     }
 
     if (this.activePanel === 'officeLocation') {
@@ -2013,6 +2202,10 @@ export class DashboardPage implements OnInit, OnDestroy {
   get panelHeaderTitle() {
     if (this.activePanel === 'sessions') {
       return this.sessionHeaderTitle;
+    }
+
+    if (this.activePanel === 'sessionImage') {
+      return 'Session Images';
     }
 
     if (this.activePanel === 'officeLocation') {

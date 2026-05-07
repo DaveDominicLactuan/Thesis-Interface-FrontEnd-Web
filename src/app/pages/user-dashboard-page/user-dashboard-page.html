@@ -49,6 +49,7 @@
 					<span class="dot"></span>
 					Sessions
 				</button>
+				
 				<!-- <button class="side-link" type="button" [class.is-active]="activePanel === 'sessionImage'" (click)="setPanel('sessionImage')">
 					<span class="dot"></span>
 					Session Images
@@ -82,6 +83,10 @@
 				<button class="side-link" type="button" (click)="goLandingPage()">
 					<span class="dot"></span>
 					Home
+				</button>
+				<button class="side-link" type="button" [class.is-active]="activePanel === 'startNewSession'" (click)="setPanel('startNewSession')">
+					<span class="dot"></span>
+					New session
 				</button>
 				<!-- <button class="side-link" type="button" [class.is-active]="activePanel === 'chat'" (click)="setPanel('chat')">
 					<span class="dot"></span>
@@ -174,7 +179,7 @@
 						<path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" stroke="currentColor" stroke-width="1.5" fill="currentColor"/>
 					</svg>
 					<span>{{ getSessionUserFilterLabel() }}</span>
-					<span *ngIf="selectedSessionFilterUser !== null" class="filter-clear-badge" (click)="clearSessionUserFilter(); $event.stopPropagation()">✕</span>
+					<span *ngIf="selectedSessionFilterUser !== null" class="filter-clear-badge" (click)="clearSessionUserFilter(); $event.stopPropagation()">G��</span>
 				</button>
 			</div>
 		</div>
@@ -197,7 +202,7 @@
 												(input)="onSearch($event.target.value)"
 												(focus)="onSearchFocus()"
 											/>
-											<button class="chat-sidebar__clear" *ngIf="searchActive" (click)="closeChatView()">✕</button>
+											<button class="chat-sidebar__clear" *ngIf="searchActive" (click)="closeChatView()">G��</button>
 										</div>
 
 										<ul class="chat-sidebar__list">
@@ -237,7 +242,7 @@
 														<div class="chat-sidebar__avatar"></div>
 														<div class="chat-sidebar__meta">
 															<span class="chat-sidebar__name">Elmer Laverty</span>
-															<span class="chat-sidebar__preview">Haha oh man 🔥</span>
+															<span class="chat-sidebar__preview">Haha oh man =���</span>
 														</div>
 														<span class="chat-sidebar__time">12m</span>
 													</li>
@@ -245,7 +250,7 @@
 														<div class="chat-sidebar__avatar"></div>
 														<div class="chat-sidebar__meta">
 															<span class="chat-sidebar__name">Lavern Laboy</span>
-															<span class="chat-sidebar__preview">Haha that's terrifying 😂</span>
+															<span class="chat-sidebar__preview">Haha that's terrifying =���</span>
 														</div>
 														<span class="chat-sidebar__time">1h</span>
 													</li>
@@ -297,7 +302,7 @@
 														<div class="chat-message__meta">
 														  <span class="chat-message__time">{{ msg.timestamp?.toDate ? (msg.timestamp.toDate() | date:'shortTime') : '' }}</span>
 														  <ng-container *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')">
-															<span class="chat-message__receipt">{{ msg.isRead ? '✓✓' : (isMessageDelivered(msg) ? '✓✓' : '✓') }}</span>
+															<span class="chat-message__receipt">{{ msg.isRead ? 'G��G��' : (isMessageDelivered(msg) ? 'G��G��' : 'G��') }}</span>
 															<span class="chat-message__status-label" [class.is-read]="msg.isRead">{{ getMessageStatusLabel(msg) }}</span>
 														  </ng-container>
 														</div>
@@ -366,7 +371,7 @@
 														<div class="chat-message__meta">
 														  <span class="chat-message__time">{{ msg.timestamp?.toDate ? (msg.timestamp.toDate() | date:'shortTime') : '' }}</span>
 														  <ng-container *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')">
-															<span class="chat-message__receipt">{{ msg.isRead ? '✓✓' : (isMessageDelivered(msg) ? '✓✓' : '✓') }}</span>
+															<span class="chat-message__receipt">{{ msg.isRead ? 'G��G��' : (isMessageDelivered(msg) ? 'G��G��' : 'G��') }}</span>
 															<span class="chat-message__status-label" [class.is-read]="msg.isRead">{{ getMessageStatusLabel(msg) }}</span>
 														  </ng-container>
 														</div>
@@ -495,7 +500,7 @@
 								(click)="selectSessionForShare(session); $event.stopPropagation()"
 								[class.selected]="selectedSessionToShare?.id === session.id"
 							>
-								{{ selectedSessionToShare?.id === session.id ? '✓ Selected' : 'Select' }}
+								{{ selectedSessionToShare?.id === session.id ? 'G�� Selected' : 'Select' }}
 							</button>
 						</article>
 
@@ -675,7 +680,7 @@
 				<!-- Right: Finish Session Button -->
 				<div class="header-section header-right">
 					<button class="finish-session-btn" type="button" (click)="finishSession()" aria-label="Finish Session">
-						✓ Finish Session
+						G�� Finish Session
 					</button>
 				</div>
 			</div>
@@ -685,7 +690,7 @@
 				<!-- Previous Button -->
 				<button class="image-nav-btn prev-btn" type="button" (click)="goToPreviousImage()" 
 					[disabled]="currentImageIndex <= 0" aria-label="Previous image">
-					<span class="nav-arrow">‹</span>
+					<span class="nav-arrow"></span>
 					<span class="nav-label">Back</span>
 				</button>
 
@@ -717,23 +722,23 @@
 						</div>
 
 						<button class="control-btn upload-btn" type="button" (click)="fileInput.click()" title="Upload" aria-label="Upload Image">
-							📤
+							
 						</button>
 						<input #fileInput type="file" accept="image/*" (change)="onImageUpload($event)" style="display: none;">
 						<!-- <button class="control-btn zoom-in-btn" type="button" title="Zoom In" aria-label="Zoom In">
-							🔍+
+							=���+
 						</button>
 						<button class="control-btn zoom-out-btn" type="button" title="Zoom Out" aria-label="Zoom Out">
-							🔍−
+							=���G��
 						</button> 
 						<button class="control-btn fullscreen-btn" type="button" title="Fullscreen" aria-label="Fullscreen">
-							⛶
+							G��
 						</button> -->
 						<button class="control-btn download-btn" type="button" (click)="downloadCurrentImage()" title="Download" aria-label="Download Image">
-							↓
+						
 						</button>
 						<button class="control-btn delete-btn" type="button" (click)="deleteCurrentImage()" title="Delete" aria-label="Delete Image">
-							🗑
+						
 						</button>
 					</div>
 				</div>
@@ -741,7 +746,7 @@
 				<!-- Next Button -->
 				<button class="image-nav-btn next-btn" type="button" (click)="goToNextImage()"
 					[disabled]="currentImageIndex >= (getCurrentSessionImages().length - 1)" aria-label="Next image">
-					<span class="nav-arrow">›</span>
+					<span class="nav-arrow"></span>
 					<span class="nav-label">Forward</span>
 				</button>
 			</div>
@@ -770,7 +775,7 @@
 								title="Grid View"
 								aria-label="Grid View"
 							>
-								⊞
+								
 							</button>
 							<button 
 								class="view-btn list-view-btn"
@@ -780,7 +785,7 @@
 								title="List View"
 								aria-label="List View"
 							>
-								☰
+								
 							</button>
 						</div>
 
@@ -794,6 +799,9 @@
 							</select>
 						</div>
 					</div>
+
+					<!-- Clear Session button: resets current session and opens startSession -->
+					<button class="clear-session-btn" type="button" (click)="startSession()" title="Clear Session">Clear Session</button>
 				</div>
 
 				<!-- Gallery Grid -->
@@ -818,7 +826,7 @@
 				<!-- View All Button -->
 				<div class="gallery-footer">
 					<button class="view-all-gallery-btn" type="button" (click)="openFullGalleryWindow()" aria-label="View All Gallery">
-						View All Gallery <span class="arrow">›</span>
+						View All Gallery <span class="arrow">GǦ</span>
 					</button>
 				</div>
 			</div>
@@ -826,6 +834,53 @@
 
 
 		</div>
+		</section>
+
+		<!-- New Start New Session Panel -->
+		<section class="start-new-session-panel" *ngIf="activePanel === 'startNewSession'" style="background-color: orange;">
+			<div class="start-new-session-inner">
+				<h2>Start New Session</h2>
+				<p>Use this panel to begin a new session.</p>
+			</div>
+		</section>
+
+		<!-- Review Session Panel: glassmorphism style, mirrors feedback-page layout -->
+		<section class="review-session-panel" *ngIf="(activePanel === 'reviewSession')" role="region" aria-label="Review Session">
+			<div class="review-panel-inner">
+				<!-- Top controls: back and save -->
+				<div class="review-top">
+					<button class="back-btn" type="button" (click)="setPanel('sessions')" aria-label="Back to Sessions">← Back</button>
+					<button class="save-btn" type="button" (click)="saveSessionWithImages()">Save Session</button>
+				</div>
+
+				<!-- Image scroller and viewer -->
+				<div class="review-layout">
+					<div class="review-images-scroll">
+						<img *ngFor="let img of imagePaths; let i = index" [src]="showWithBoxes ? img.withBoxes : img.original" (click)="currentImageIndex = i" [class.active]="i === currentImageIndex" />
+					</div>
+					<div class="review-main">
+						<img *ngIf="imagePaths.length" [src]="showWithBoxes && imagePaths[currentImageIndex]?.withBoxes ? imagePaths[currentImageIndex].withBoxes : imagePaths[currentImageIndex].original" class="review-main-image" />
+						<div class="review-form">
+							<label>Type of Crack
+								<select [(ngModel)]="reviewDropdownDirection">
+									<option *ngFor="let o of reviewDropdownOptionsDirection" [value]="o">{{ o }}</option>
+								</select>
+							</label>
+							<label>Shape
+								<select [(ngModel)]="reviewDropdownShape">
+									<option *ngFor="let o of reviewDropdownOptionsShape" [value]="o">{{ o }}</option>
+								</select>
+							</label>
+							<label>Severity
+								<select [(ngModel)]="reviewDropdownSeverity">
+									<option *ngFor="let o of reviewDropdownOptionsSeverity" [value]="o">{{ o }}</option>
+								</select>
+							</label>
+							<button class="view-results-btn" (click)="goToFeedBackPage()">View Results</button>
+						</div>
+					</div>
+				</div>
+			</div>
 		</section>
 
 		<!-- New Section for Map -->
@@ -844,27 +899,31 @@
 				<ng-container *ngIf="officeMarkers$ | async as officeMarkers">
 					<div class="office-list" *ngIf="officeMarkers.length > 0; else noOfficeMarkers">
 						<article class="office-card" *ngFor="let office of officeMarkers">
-							<div class="office-card__avatar">
-								<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-									<circle cx="32" cy="32" r="32" fill="#90b4d4"/>
-									<circle cx="32" cy="26" r="10" fill="#fff" fill-opacity="0.85"/>
-									<ellipse cx="32" cy="52" rx="18" ry="12" fill="#fff" fill-opacity="0.75"/>
-								</svg>
+							<div class="office-card__avatar" aria-hidden="true">
+								<span>{{ ((office.locationName || 'OF').trim().slice(0, 2)).toUpperCase() }}</span>
 							</div>
 							<div class="office-card__info">
-								<div class="office-card__row">
-									<span class="office-card__label">Location Name</span>
-									<span class="office-card__value">{{ office.locationName || 'N/A' }}</span>
+								<div class="office-card__title">{{ office.locationName || 'N/A' }}</div>
+								<div class="office-card__subtitle">Contact Information:</div>
+								<div class="office-card__detail">{{ office.contactInfo || 'N/A' }}</div>
+								<div class="office-card__detail office-card__detail--muted">{{ office.address || 'N/A' }}</div>
+							</div>
+							<div class="office-card__time" aria-label="Office hours">
+								<div class="office-card__time-title">Time</div>
+								<div class="office-card__time-row">
+									<span class="office-card__time-label">Available Time:</span>
+									<span class="office-card__time-value">{{ office.availableTime || 'N/A' }}</span>
 								</div>
-								<div class="office-card__row">
-									<span class="office-card__label">Address</span>
-									<span class="office-card__value">{{ office.address || 'N/A' }}</span>
-								</div>
-								<div class="office-card__row">
-									<span class="office-card__label">Contact Info</span>
-									<span class="office-card__value">{{ office.contactInfo || 'N/A' }}</span>
+								<div class="office-card__time-row">
+									<span class="office-card__time-label">Unavailable Time:</span>
+									<span class="office-card__time-value">{{ office.unavailableTime || 'N/A' }}</span>
 								</div>
 							</div>
+							<button class="office-card__menu" type="button" aria-label="Office actions">
+								<span></span>
+								<span></span>
+								<span></span>
+							</button>
 						</article>
 					</div>
 				</ng-container>
@@ -876,36 +935,58 @@
 			<!-- Add Office/Location Modal -->
 			<div class="add-office-overlay" *ngIf="showAddOfficeModal" (click)="closeAddOfficeModal()" aria-modal="true" role="dialog" aria-label="Add Address">
 				<div class="add-office-modal" (click)="$event.stopPropagation()">
-					<h2 class="add-office-modal__title">Add Address</h2>
-					<form class="add-office-form" (submit)="confirmAddOffice($event)">
-						<div class="add-office-form__row add-office-form__row--three">
-							<div class="add-office-form__field">
-								<label class="add-office-form__label">Location/Office Name:</label>
-								<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.locationName" name="locationName" autocomplete="off" />
+					<div class="add-office-modal__header">
+						<h2 class="add-office-modal__title">Add Address</h2>
+						<button class="add-office-form__confirm add-office-form__confirm--header" type="submit" [disabled]="!isOfficeFormComplete" [attr.aria-disabled]="!isOfficeFormComplete" form="addOfficeForm">
+							<span class="add-office-form__confirm-dot" aria-hidden="true"></span>
+							Confirm Address
+						</button>
+					</div>
+					<form class="add-office-form" id="addOfficeForm" (submit)="confirmAddOffice($event)">
+						<section class="add-office-section">
+							<div class="add-office-section__header">
+								<span class="add-office-section__icon" aria-hidden="true">&#128205;</span>
+								<h3 class="add-office-section__title">Basic Information</h3>
 							</div>
-							<div class="add-office-form__field">
-								<label class="add-office-form__label">Address</label>
-								<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.address" name="address" autocomplete="off" />
+							<div class="add-office-form__row add-office-form__row--two-up">
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Location/Office Name:</label>
+									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.locationName" name="locationName" placeholder="Enter location or office name" autocomplete="off" />
+								</div>
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Contact Info</label>
+									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.contactInfo" name="contactInfo" placeholder="Enter contact information" autocomplete="off" />
+								</div>
 							</div>
-							<div class="add-office-form__field">
-								<label class="add-office-form__label">Contact Info</label>
-								<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.contactInfo" name="contactInfo" autocomplete="off" />
+							<div class="add-office-form__row add-office-form__row--two-up">
+								<div class="add-office-form__field add-office-form__field--time">
+									<label class="add-office-form__label">Available Time:</label>
+									<input class="add-office-form__input" type="time" [(ngModel)]="newOfficeForm.availableTime" name="availableTime" autocomplete="off" />
+								</div>
+								<div class="add-office-form__field add-office-form__field--time">
+									<label class="add-office-form__label">Unavailable Time:</label>
+									<input class="add-office-form__input" type="time" [(ngModel)]="newOfficeForm.unavailableTime" name="unavailableTime" autocomplete="off" />
+								</div>
 							</div>
-						</div>
-						<div class="add-office-form__row add-office-form__row--two">
-							<div class="add-office-form__field">
-								<label class="add-office-form__label">Available Time:</label>
-								<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.availableTime" name="availableTime" autocomplete="off" />
+							<div class="add-office-form__row add-office-form__row--email">
+								<div class="add-office-form__field">
+									<label class="add-office-form__label">Email address <span class="add-office-form__optional">*Optional</span></label>
+									<input class="add-office-form__input" type="email" [(ngModel)]="newOfficeForm.email" name="email" placeholder="Enter email address" autocomplete="off" />
+								</div>
 							</div>
-							<div class="add-office-form__field">
-								<label class="add-office-form__label">Email address <span class="add-office-form__optional">*Optional</span></label>
-								<input class="add-office-form__input" type="email" [(ngModel)]="newOfficeForm.email" name="email" autocomplete="off" />
+						</section>
+						<section class="add-office-section">
+							<div class="add-office-section__header">
+								<span class="add-office-section__icon" aria-hidden="true">&#128205;</span>
+								<h3 class="add-office-section__title">Address &amp; Location</h3>
 							</div>
-							<div class="add-office-form__field">
-								<label class="add-office-form__label">Unavailable Time:</label>
-								<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.unavailableTime" name="unavailableTime" autocomplete="off" />
+							<div class="add-office-form__row">
+								<div class="add-office-form__field add-office-form__field--full">
+									<label class="add-office-form__label">Address</label>
+									<input class="add-office-form__input" type="text" [(ngModel)]="newOfficeForm.address" name="address" placeholder="Enter full address" autocomplete="off" />
+								</div>
 							</div>
-						</div>
+						</section>
 						<p class="add-office-form__map-label">Use map below to plot office/location</p>
 						<div class="add-office-form__map">
 							<app-registration-leaflet-map (locationSelected)="onOfficeLocationSelected($event)"></app-registration-leaflet-map>
@@ -913,7 +994,6 @@
 						<!-- <p class="add-office-form__coords" *ngIf="selectedOfficeCoordinates">
 							Latitude: {{ selectedOfficeCoordinates.latitude | number:'1.5-6' }}&nbsp;&nbsp;Longitude: {{ selectedOfficeCoordinates.longitude | number:'1.5-6' }}
 						</p> -->
-						<button class="add-office-form__confirm" type="submit" [disabled]="!isOfficeFormComplete" [attr.aria-disabled]="!isOfficeFormComplete">Confirm Address</button>
 					</form>
 				</div>
 			</div>
@@ -1053,7 +1133,7 @@
 					<div class="sort-menu" (click)="$event.stopPropagation()">
 						<div class="sort-header">
 							<h3>Sort Sessions</h3>
-							<button class="close-sort-btn" (click)="closeSortOverlay()" type="button">✕</button>
+							<button class="close-sort-btn" (click)="closeSortOverlay()" type="button">G��</button>
 						</div>
 						<div class="sort-options">
 							<div class="sort-section">
@@ -1089,7 +1169,7 @@
 					<div class="session-filter-modal" (click)="$event.stopPropagation()">
 						<div class="session-filter-header">
 							<h3>Filter Sessions</h3>
-							<button class="close-filter-btn" (click)="closeSessionFilterOverlay()" type="button">✕</button>
+							<button class="close-filter-btn" (click)="closeSessionFilterOverlay()" type="button">G��</button>
 						</div>
 						<div class="session-filter-content">
 							<div class="filter-group">
@@ -1133,8 +1213,6 @@
 					<article 
 						class="session-card" 
 						*ngFor="let session of getFilteredAndSearchedSessions(sessions)"
-						[class.is-selected]="selectedSession?.id === session.id"
-						(click)="setSelectedSession(session)"
 						role="button"
 						tabindex="0"
 					>
@@ -1144,8 +1222,8 @@
 							<p class="session-card__date">{{ getSessionCreatedAt(session) }}</p>
 							<p class="session-card__creator">{{ getSessionCreatedBy(session) }}</p>
 						</div>
-						<button class="session-card__continue-btn" type="button" (click)="setSelectedSession(session); $event.stopPropagation()">
-							Continue →
+						<button class="session-card__continue-btn" type="button" (click)="viewSessionImages(session); $event.stopPropagation()">
+							Continue ->
 						</button>
 					</article>
 
@@ -1155,31 +1233,6 @@
 					</div>
 				</div>
 
-				<!-- Selected Session Details -->
-				<section class="selected-session" *ngIf="selectedSession">
-					<div class="selected-session__header">
-						<div>
-							<h3>{{ getSessionName(selectedSession) }}</h3>
-							<p>{{ getSessionCreatedAt(selectedSession) }}</p>
-						</div>
-						<button class="clear-button" type="button" (click)="clearSelectedSession()">Clear</button>
-					</div>
-
-					<ng-container *ngIf="sessionAssets$ | async as sessionAssets">
-						<ng-container *ngIf="selectedSessionImages(sessionAssets) as sessionImages">
-							<div class="image-grid" *ngIf="sessionImages.length; else noSessionImages">
-								<article class="image-card" *ngFor="let image of sessionImages">
-									<div class="image-card__frame" [style.backgroundImage]="getImageUrl(image)"></div>
-									<h4>{{ getImageFileName(image) }}</h4>
-									<p>{{ formatCreatedAt(image.createdAt || null) }}</p>
-								</article>
-							</div>
-							<ng-template #noSessionImages>
-								<p class="empty-state">No images are linked to this session yet.</p>
-							</ng-template>
-						</ng-container>
-					</ng-container>
-				</section>
 			</section>
 
 			<!-- Session Image Viewer Panel -->
@@ -1191,232 +1244,139 @@
 							<path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 						</svg>
 					</button>
-					<div class="session-image-panel__title" *ngIf="selectedSession">
-						<h2>{{ getSessionName(selectedSession) }}</h2>
-						<p>{{ getSessionCreatedAt(selectedSession) }}</p>
-					</div>
-					<div class="session-image-panel__user-info">
-						<span class="user-id-label">User:</span>
-						<span class="user-id-value">{{ currentUserId }}</span>
+					<div class="session-image-panel__title" *ngIf="selectedSessionForImages">
+						<h2>{{ getSessionName(selectedSessionForImages) }}</h2>
+						<p>{{ getSessionCreatedAt(selectedSessionForImages) }}</p>
 					</div>
 				</div>
 
-				<!-- Session Images Grid -->
-				<ng-container *ngIf="sessionAssets$ | async as sessionAssets">
-					<div class="session-image-container">
-						<!-- Images Grid -->
-						<div class="session-images-grid" *ngIf="!selectedSessionImage; else imageMetadata">
-							<ng-container *ngIf="getSessionImagesForViewing(sessionAssets) as viewingImages">
-								<div *ngIf="viewingImages.length > 0; else noImagesForUser">
-									<p class="images-count">Found {{ viewingImages.length }} image(s) for this session</p>
-									<div class="image-gallery">
-										<div class="image-thumbnail" 
-											*ngFor="let image of viewingImages"
-											(click)="selectSessionImageForMetadata(image)"
-											role="button"
-											tabindex="0"
-											class="clickable">
-											<div class="thumbnail-frame" [style.backgroundImage]="getImageUrl(image)"></div>
-											<div class="thumbnail-info">
-												<p class="thumbnail-name">{{ getImageFileName(image) }}</p>
-												<p class="thumbnail-time">{{ formatCreatedAt(image.createdAt || null) }}</p>
-											</div>
-										</div>
-									</div>
-								</div>
-								<ng-template #noImagesForUser>
-									<p class="empty-state">No images found for this session matching your user ID.</p>
-									<p class="empty-state-detail">Current User ID: {{ currentUserId }}</p>
-								</ng-template>
-							</ng-container>
-						</div>
+				<div class="session-image-collection__loading" *ngIf="isSessionImageCollectionLoading">
+					<div class="loading-spinner"></div>
+					<p>Loading sessions and images...</p>
+				</div>
 
-						<!-- Image Metadata View -->
-						<ng-template #imageMetadata>
-							<div class="image-metadata-view" *ngIf="selectedSessionImage">
-								<div class="metadata-header">
-									<button class="close-metadata" type="button" (click)="selectedSessionImage = null" title="Close metadata" aria-label="Close metadata">
-										<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-											<path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-										</svg>
-									</button>
-									<h3>Image Metadata</h3>
-								</div>
+				<div class="session-image-collection__error" *ngIf="sessionImageCollectionError && !isSessionImageCollectionLoading">
+					<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+						<circle cx="24" cy="24" r="23" stroke="#f44336" stroke-width="2"/>
+						<path d="M16 16l16 16M16 32l16-16" stroke="#f44336" stroke-width="2" stroke-linecap="round"/>
+					</svg>
+					<p>{{ sessionImageCollectionError }}</p>
+					<button type="button" (click)="loadAllSessionImagesWithS3()" class="retry-button">
+						Retry
+					</button>
+				</div>
 
-								<div class="image-preview">
-									<img [src]="getImageUrl(selectedSessionImage)" [alt]="getImageFileName(selectedSessionImage)" class="preview-img" />
-								</div>
-
-								<div class="metadata-content">
-									<div class="metadata-row">
-										<span class="metadata-label">Filename:</span>
-										<span class="metadata-value">{{ getImageFileName(selectedSessionImage) }}</span>
-									</div>
-
-									<div class="metadata-row">
-										<span class="metadata-label">Session ID:</span>
-										<span class="metadata-value">{{ selectedSessionImage.sessionId }}</span>
-									</div>
-
-									<div class="metadata-row">
-										<span class="metadata-label">Created:</span>
-										<span class="metadata-value">{{ formatCreatedAt(selectedSessionImage.createdAt || null) }}</span>
-									</div>
-
-									<div class="metadata-row" *ngIf="selectedSessionImage.imageUrl">
-										<span class="metadata-label">S3 URL:</span>
-										<span class="metadata-value url-value">{{ selectedSessionImage.imageUrl }}</span>
-									</div>
-
-									<div class="metadata-row" *ngIf="selectedSessionImage.originalUrl">
-										<span class="metadata-label">Original URL:</span>
-										<span class="metadata-value url-value">{{ selectedSessionImage.originalUrl }}</span>
-									</div>
-
-									<div class="metadata-section">
-										<h4>Raw Metadata</h4>
-										<pre class="metadata-json">{{ selectedSessionImage | json }}</pre>
-									</div>
-								</div>
-
-								<button class="back-button-metadata" type="button" (click)="selectedSessionImage = null" title="Back to gallery" aria-label="Back to gallery">
-									Back to Gallery
-								</button>
+				<ng-container *ngIf="!isSessionImageCollectionLoading && !sessionImageCollectionError">
+					<div class="session-images-grid-collection" *ngIf="selectedSessionImages.length > 0">
+						<div 
+							class="session-image-card" 
+							*ngFor="let image of selectedSessionImages; let imgIdx = index"
+							[attr.data-image-id]="image.id"
+							(click)="selectSessionImageForMetadata(image)"
+							role="button"
+							tabindex="0"
+						>
+							<div class="session-image-thumbnail" *ngIf="image.imageUrl">
+								<img 
+									[src]="image.imageUrl" 
+									[alt]="image.name || 'Session image'"
+									class="session-image-img"
+									loading="lazy"
+								/>
 							</div>
-						</ng-template>
+							<div class="session-image-thumbnail session-image-thumbnail--empty" *ngIf="!image.imageUrl">
+								<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+									<rect x="2" y="4" width="28" height="20" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+									<circle cx="9" cy="10" r="2" fill="currentColor"/>
+									<path d="M2 24l8-8 6 6 14-14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+								</svg>
+							</div>
+
+							<div class="session-image-info">
+								<h4 class="session-image-name">{{ image.name || image.filename || 'Image' }}</h4>
+								<p class="session-image-filename" *ngIf="image.filename">{{ image.filename }}</p>
+								<p class="session-image-date" *ngIf="image.createdAt">
+									{{ formatCreatedAt(image.createdAt) }}
+								</p>
+							</div>
+						</div>
+					</div>
+
+					<div class="session-image-collection__empty" *ngIf="selectedSessionImages.length === 0">
+						<p>No images found for this session</p>
+						<p class="empty-subtitle">No image object filename matched this session's imageKeys.</p>
 					</div>
 				</ng-container>
-			</section>
 
-			<!-- Session Image Collection Panel -->
-			<section class="session-image-collection-panel" *ngIf="activePanel === 'sessionImage'">
-	<div class="session-image-collection__header">
-		<h2>All Session Images</h2>
-		<p class="session-image-collection__subtitle">Browse all your session images and their related S3 data</p>
-	</div>
+				<div class="image-details-modal" *ngIf="selectedSessionImage" (click)="selectedSessionImage = null">
+					<div class="image-details-content" (click)="$event.stopPropagation()">
+						<button class="image-details-close" type="button" (click)="selectedSessionImage = null" aria-label="Close details">
+							<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+							</svg>
+						</button>
 
-	<!-- Loading State -->
-	<div class="session-image-collection__loading" *ngIf="isSessionImageCollectionLoading">
-		<div class="loading-spinner"></div>
-		<p>Loading sessions and images...</p>
-	</div>
+						<!-- S3 Loading Spinner Window -->
+						<div class="s3-loading-window" *ngIf="isS3ImageLoading" role="status" aria-live="polite">
+							<div class="s3-loading-content">
+								<div class="s3-spinner">
+									<div class="spinner-circle"></div>
+									<div class="spinner-circle"></div>
+									<div class="spinner-circle"></div>
+								</div>
+								<p class="s3-loading-text">{{ s3LoadingProgressText }}</p>
+							</div>
+						</div>
 
-	<!-- Error State -->
-	<div class="session-image-collection__error" *ngIf="sessionImageCollectionError && !isSessionImageCollectionLoading">
-		<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-			<circle cx="24" cy="24" r="23" stroke="#f44336" stroke-width="2"/>
-			<path d="M16 16l16 16M16 32l16-16" stroke="#f44336" stroke-width="2" stroke-linecap="round"/>
-		</svg>
-		<p>{{ sessionImageCollectionError }}</p>
-		<button type="button" (click)="loadAllSessionImagesWithS3()" class="retry-button">
-			Retry
-		</button>
-	</div>
+						<!-- S3 Load Error -->
+						<div class="s3-error-message" *ngIf="s3LoadError" role="alert">
+							<p>⚠️ {{ s3LoadError }}</p>
+						</div>
 
-	<!-- Empty State -->
-	<div class="session-image-collection__empty" *ngIf="!isSessionImageCollectionLoading && !sessionImageCollectionError && sessionImageCollection.length === 0">
-		<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-			<rect x="8" y="16" width="48" height="40" rx="2" stroke="currentColor" stroke-width="2"/>
-			<circle cx="20" cy="24" r="3" fill="currentColor"/>
-			<path d="M8 40l16-16 16 20 16-12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-		</svg>
-		<p>No sessions found</p>
-		<p class="empty-subtitle">Your session images will appear here</p>
-	</div>
-
-	<!-- Sessions Collection -->
-	<div class="session-collection" *ngIf="!isSessionImageCollectionLoading && !sessionImageCollectionError && sessionImageCollection.length > 0">
-		<article class="session-collection-item" *ngFor="let item of sessionImageCollection; let i = index">
-			<!-- Session Header -->
-			<div class="session-collection-header" [attr.data-session-id]="item.session.id">
-				<div class="session-collection-info">
-					<h3 class="session-collection-name">{{ getSessionCollectionTitle(item.session) }}</h3>
-					<div class="session-collection-meta">
-						<span class="session-collection-date">{{ getSessionCollectionDate(item.session) }}</span>
-						<span class="session-collection-creator">by {{ getSessionCollectionCreator(item.session) }}</span>
-						<span class="session-collection-image-count">{{ getSessionCollectionImageCount(item.images) }} image(s)</span>
-					</div>
-				</div>
-			</div>
-
-			<!-- Session Images Grid -->
-			<div class="session-images-collection" [attr.data-session-id]="item.session.id">
-				<!-- No Images State -->
-				<div class="no-images-message" *ngIf="item.images.length === 0">
-					<p>No images found for this session</p>
-				</div>
-
-				<!-- Images Grid -->
-				<div class="session-images-grid-collection" *ngIf="item.images.length > 0">
-					<div 
-						class="session-image-card" 
-						*ngFor="let image of item.images; let imgIdx = index"
-						[attr.data-image-id]="image.id"
-						(click)="selectSessionImageForMetadata(image)"
-						role="button"
-						tabindex="0"
-					>
-						<!-- Image Thumbnail -->
-						<div class="session-image-thumbnail" *ngIf="image.imageUrl">
+						<!-- Image Display with Toggle -->
+						<div class="image-details-preview">
+							<!-- S3 Loaded Image -->
 							<img 
-								[src]="image.imageUrl" 
-								[alt]="image.name || 'Session image'"
-								class="session-image-img"
-								loading="lazy"
+								*ngIf="getCurrentS3Image() && !isS3ImageLoading" 
+								[src]="getCurrentS3Image()" 
+								[alt]="selectedSessionImage.name || 'Image'" 
+								class="image-details-img" 
+							/>
+							<!-- Fallback to original imageUrl if S3 not available -->
+							<img 
+								*ngIf="!getCurrentS3Image() && selectedSessionImage.imageUrl && !isS3ImageLoading" 
+								[src]="selectedSessionImage.imageUrl" 
+								[alt]="selectedSessionImage.name || 'Image'" 
+								class="image-details-img" 
 							/>
 						</div>
-						<div class="session-image-thumbnail session-image-thumbnail--empty" *ngIf="!image.imageUrl">
-							<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-								<rect x="2" y="4" width="28" height="20" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
-								<circle cx="9" cy="10" r="2" fill="currentColor"/>
-								<path d="M2 24l8-8 6 6 14-14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-							</svg>
+
+						<!-- Image Display Mode Toggle -->
+						<div class="image-display-toggle" *ngIf="canToggleS3Images() && !isS3ImageLoading">
+							<button 
+								class="toggle-btn" 
+								[class.active]="s3ImageDisplayMode === 'original'"
+								(click)="s3ImageDisplayMode = 'original'"
+								type="button"
+								aria-label="Show original image"
+							>
+								Original
+							</button>
+							<button 
+								class="toggle-btn" 
+								[class.active]="s3ImageDisplayMode === 'withBoxes'"
+								(click)="s3ImageDisplayMode = 'withBoxes'"
+								type="button"
+								aria-label="Show image with boxes"
+							>
+								With Boxes
+							</button>
 						</div>
 
-						<!-- Image Info -->
-						<div class="session-image-info">
-							<h4 class="session-image-name">{{ image.name || image.filename || 'Image' }}</h4>
-							<p class="session-image-filename" *ngIf="image.filename">{{ image.filename }}</p>
-							<p class="session-image-date" *ngIf="image.createdAt">
-								{{ formatCreatedAt(image.createdAt) }}
-							</p>
-						</div>
-					</div>
-				</div>
-			</div>
-		</article>
-	</div>
-
-	<!-- Image Details Modal -->
-	<div class="image-details-modal" *ngIf="selectedSessionImage" (click)="selectedSessionImage = null">
-		<div class="image-details-content" (click)="$event.stopPropagation()">
-			<!-- Close Button -->
-			<button class="image-details-close" type="button" (click)="selectedSessionImage = null" aria-label="Close details">
-				<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-					<path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-				</svg>
-			</button>
-
-			<!-- Image Preview -->
-			<div class="image-details-preview" *ngIf="selectedSessionImage.imageUrl">
-				<img 
-					[src]="selectedSessionImage.imageUrl" 
-					[alt]="selectedSessionImage.name || 'Image'"
-					class="image-details-img"
-				/>
-			</div>
-
-			<!-- Image Metadata -->
-			<div class="image-details-info">
-				<h3>Image Details</h3>
-
-				<div class="metadata-row" *ngIf="selectedSessionImage.filename">
-					<span class="metadata-label">Filename:</span>
-					<span class="metadata-value">{{ selectedSessionImage.filename }}</span>
-				</div>
-
-				<div class="metadata-row" *ngIf="selectedSessionImage.name">
-					<span class="metadata-label">Name:</span>
+						<div class="image-details-info">
+							<h3>Image Details</h3>
+							<div class="metadata-row" *ngIf="selectedSessionImage.filename">
+								<span class="metadata-label">Filename:</span>
 					<span class="metadata-value">{{ selectedSessionImage.name }}</span>
 				</div>
 
@@ -1501,7 +1461,7 @@
 			<div class="gallery-sort-menu" (click)="$event.stopPropagation()">
 				<div class="gallery-sort-header">
 					<h3>Sort Images</h3>
-					<button class="close-gallery-sort-btn" (click)="closeGallerySortOverlay()" type="button">✕</button>
+					<button class="close-gallery-sort-btn" (click)="closeGallerySortOverlay()" type="button">G��</button>
 				</div>
 				<div class="gallery-sort-options">
 					<div class="gallery-sort-section">
@@ -1537,7 +1497,7 @@
 			<div class="gallery-filter-modal" (click)="$event.stopPropagation()">
 				<div class="gallery-filter-header">
 					<h3>Filter Images</h3>
-					<button class="close-gallery-filter-btn" (click)="closeGalleryFilterOverlay()" type="button">✕</button>
+					<button class="close-gallery-filter-btn" (click)="closeGalleryFilterOverlay()" type="button">G��</button>
 				</div>
 				<div class="gallery-filter-content">
 					<div class="gallery-filter-group">
@@ -1626,7 +1586,7 @@
 		<div class="gallery-image-overlay" *ngIf="showGalleryImageModal" (click)="closeGalleryImageModal()" aria-modal="true" role="dialog" aria-label="View Gallery Image">
 			<div class="gallery-image-modal" (click)="$event.stopPropagation()">
 		<!-- Close Button -->
-		<button class="gallery-image-close" type="button" (click)="closeGalleryImageModal()" aria-label="Close modal">✕</button>
+		<button class="gallery-image-close" type="button" (click)="closeGalleryImageModal()" aria-label="Close modal">G��</button>
 
 		<!-- Modal Layout: Image on left, metadata on right -->
 		<div class="gallery-image-layout">
@@ -1659,7 +1619,7 @@
 					<label class="metadata-label">Filename</label>
 					<div class="metadata-filename">
 						<input type="text" class="metadata-input" [value]="selectedGalleryImage?.filename || ''" readonly />
-						<button class="copy-button" type="button" title="Copy filename">📋</button>
+						<button class="copy-button" type="button" title="Copy filename">=���</button>
 					</div>
 				</div>
 
@@ -1704,7 +1664,7 @@
 		<div class="gallery-image-overlay" *ngIf="showGalleryImageModal" (click)="closeGalleryImageModal()" aria-modal="true" role="dialog" aria-label="View Gallery Image">
 			<div class="gallery-image-modal" (click)="$event.stopPropagation()">
 					<!-- Close Button -->
-					<button class="gallery-image-close" type="button" (click)="closeGalleryImageModal()" aria-label="Close modal">✕</button>
+					<button class="gallery-image-close" type="button" (click)="closeGalleryImageModal()" aria-label="Close modal">G��</button>
 
 					<!-- Modal Layout: Image on left, metadata on right -->
 					<div class="gallery-image-layout">
@@ -1736,7 +1696,7 @@
 								<label class="metadata-label">Filename</label>
 								<div class="metadata-filename">
 									<input type="text" class="metadata-input" [value]="selectedGalleryImage?.filename || ''" readonly />
-									<button class="copy-button" type="button" title="Copy filename">📋</button>
+									<button class="copy-button" type="button" title="Copy filename">=���</button>
 								</div>
 							</div>
 

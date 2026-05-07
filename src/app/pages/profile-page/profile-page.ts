@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { Firestore, collection, collectionData, doc, docData, getDoc } from '@angular/fire/firestore';
 import { Observable, tap, switchMap, of } from 'rxjs';
 import { Timestamp } from 'firebase/firestore';
+import { Auth3Service } from '../../services/auth3';
 
 type UserProfile = {
   id?: string;
@@ -70,6 +71,7 @@ export class ProfilePage implements OnInit {
   constructor(
     private firestore: Firestore,
     private router: Router,
+    private auth3: Auth3Service,
   ) {}
 
   ngOnInit(): void {
@@ -201,5 +203,27 @@ export class ProfilePage implements OnInit {
   toggleAdvancedOptions(event?: Event): void {
     event?.stopPropagation();
     this.showAdvancedOptions = !this.showAdvancedOptions;
+  }
+
+  async logoutUser(): Promise<void> {
+    // Clear all user data from session storage
+    sessionStorage.removeItem('isLoggedIn');
+    sessionStorage.removeItem('userData');
+    sessionStorage.removeItem('userId');
+    sessionStorage.removeItem('userProfile');
+
+    // Clear all user data from local storage
+    localStorage.removeItem('isLoggedIn');
+    localStorage.removeItem('userData');
+    localStorage.removeItem('userId');
+    localStorage.removeItem('userProfile');
+
+    // Clear auth state in the service
+    await this.auth3.logout();
+
+    console.log('[ProfilePage] User logged out successfully');
+
+    // Navigate to home
+    this.router.navigateByUrl('/', { replaceUrl: true });
   }
 }

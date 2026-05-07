@@ -38,6 +38,7 @@ type PendingAccount = {
 type SessionImage = {
   id?: string;
   name?: string;
+  imageKeys?: string[];
   createdAt?: Timestamp | Date | string | null;
   createdBy?: string;
   userId?: string;
@@ -60,6 +61,11 @@ type SessionImageAsset = {
   imageUrls?: string[];
   images?: string[];
   originalUrl?: string;
+  // S3 Storage properties
+  originalS3Key?: string;
+  originalS3Url?: string;
+  withBoxesS3Key?: string;
+  withBoxesS3Url?: string;
 };
 
 type BoundingBox = {
@@ -94,7 +100,10 @@ type UserOfficeLocationMarker = UserOfficeLocationMarkerPayload & {
   styleUrl: './user-dashboard-page.scss',
 })
 export class UserDashboardPage {
-  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage' | 'allSessionImages' | 'startSession' = 'network';
+  activePanel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage' | 'allSessionImages' | 'startSession' | 'startNewSession' |'reviewSession' = 'network';
+  // New review state panel
+  // extend activePanel union to include reviewSession at runtime checks
+  // (we'll set string 'reviewSession' when transitioning)
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   isLoggedIn = false;
@@ -148,7 +157,6 @@ export class UserDashboardPage {
     { firstName: 'Elmer', lastName: 'Laverty', email: 'elmer@example.com', role: 'engineer' },
     { firstName: 'Titus', lastName: 'Kitamura', email: 'titus@example.com', role: 'engineer' }
   ];
-  selectedSession: SessionImage | null = null;
   selectedPendingAccount: PendingAccount | null = null;
   // whether the search UI is active (changes layout to show search results)
   searchActive = false;
@@ -171,6 +179,13 @@ export class UserDashboardPage {
 
   // Session image viewing state
   selectedSessionImage: SessionImageAsset | null = null;
+
+  // S3 Image Loading State for session image details
+  isS3ImageLoading = false;
+  s3LoadingProgressText = 'Loading image from S3...';
+  s3ImageDisplayMode: 'original' | 'withBoxes' = 'original';
+  s3LoadedImages: { original: string | null; withBoxes: string | null } = { original: null, withBoxes: null };
+  s3LoadError: string | null = null;
 
   // Session Image Collection State (for sessionImage panel)
   sessionImageCollection: Array<{
@@ -228,6 +243,10 @@ export class UserDashboardPage {
     userId: ''
   };
   selectedSessionFilterUser: UserProfile | null = null;
+
+  // Session image state shown after continuing from a session card
+  selectedSessionForImages: SessionImage | null = null;
+  selectedSessionImages: SessionImageAsset[] = [];
 
   // Session share modal state
   showSessionShareModal = false;
@@ -330,6 +349,8 @@ export class UserDashboardPage {
   }
 
   openAddOfficeModal(): void {
+    const currentUser = this.auth3.getCurrentUser();
+    this.newOfficeForm.email = (currentUser && (currentUser.email || '')) || '';
     this.showAddOfficeModal = true;
   }
 
@@ -1037,14 +1058,6 @@ export class UserDashboardPage {
     return session.createdBy || '(insert email)';
   }
 
-  setSelectedSession(session: SessionImage) {
-    this.selectedSession = session;
-  }
-
-  clearSelectedSession() {
-    this.selectedSession = null;
-  }
-
   setSelectedPendingAccount(profile: PendingAccount) {
     this.selectedPendingAccount = profile;
   }
@@ -1603,15 +1616,6 @@ export class UserDashboardPage {
     this.clearSelectedPendingAccount();
   }
 
-  selectedSessionImages(images: SessionImageAsset[]) {
-    const sessionId = this.selectedSession?.id;
-    if (!sessionId) {
-      return [];
-    }
-
-    return images.filter((image) => image.sessionId === sessionId);
-  }
-
   getImageUrl(image: SessionImageAsset) {
     const direct = image.imageUrl || image.originalUrl;
     if (direct) {
@@ -1633,13 +1637,18 @@ export class UserDashboardPage {
     return image.fileName || image.filename || image.name || image.originalName || 'Img file name';
   }
 
-  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage' | 'allSessionImages' | 'startSession') {
+  clearSelectedSessionForImages(): void {
+    this.selectedSessionForImages = null;
+    this.selectedSessionImage = null;
+  }
+
+  setPanel(panel: 'network' | 'accounts' | 'pending' | 'chat' | 'unread' | 'sessions' | 'map' | 'officeLocation' | 'sessionImage' | 'allSessionImages' | 'startSession' | 'startNewSession') {
     this.activePanel = panel;
     if (panel !== 'chat') {
       this.activeChat = null; // Clear active chat when switching panels
     }
     if (panel !== 'sessions' && panel !== 'sessionImage') {
-      this.clearSelectedSession();
+      this.clearSelectedSessionForImages();
     }
     if (panel !== 'sessionImage') {
       this.selectedSessionImage = null;
@@ -1662,7 +1671,7 @@ export class UserDashboardPage {
   setSessionFilter(filter: 'all' | 'engineer' | 'user') {
     this.activeSessionFilter = filter;
     this.activePanel = 'sessions';
-    this.clearSelectedSession();
+    this.clearSelectedSessionForImages();
     this.clearSelectedPendingAccount();
   }
 
@@ -3130,34 +3139,103 @@ export class UserDashboardPage {
   }
 
   /**
+   * Fetch session images from Firestore collection(users/{userId}/images)
+   * matching imageKey/filename criteria
+   */
+  private async fetchSessionImagesFromFirestore(session: SessionImage): Promise<void> {
+    try {
+      const imageKeys = (session.imageKeys || [])
+        .map((key) => key.trim())
+        .filter((key) => !!key);
+
+      if (!imageKeys.length) {
+        console.log('[UserDashboardPage] No imageKeys found on session, returning empty images', { sessionId: session.id });
+        this.selectedSessionImages = [];
+        return;
+      }
+
+      console.log('[UserDashboardPage] Searching in-memory sessionImageCollection for session images:', {
+        sessionId: session.id,
+        imageKeysRequested: imageKeys,
+      });
+
+      // Prefer images from the matching session entry, otherwise search all loaded images
+      const selectedCollection = this.sessionImageCollection.find((item) => item.session?.id === session.id);
+      const fallbackImages = this.sessionImageCollection.flatMap((item) => item.images || []);
+      const sourceImages = selectedCollection?.images || fallbackImages;
+
+      const imageKeySet = new Set(imageKeys);
+      const matchedImages = (sourceImages || []).filter((image) => {
+        const filename = (image.filename || image.fileName || '').trim();
+        return !!filename && imageKeySet.has(filename);
+      });
+
+      const perKeyMatches: Record<string, string[]> = {};
+      for (const key of imageKeys) {
+        perKeyMatches[key] = matchedImages
+          .filter((m) => ((m.filename || m.fileName || '').trim()) === key)
+          .map((m) => m.id || m.filename || m.fileName || 'unknown');
+      }
+
+      console.log('[UserDashboardPage] In-memory search complete:', {
+        sessionId: session.id,
+        imageKeysRequested: imageKeys.length,
+        imageKeysMatched: matchedImages.length,
+        perKeyMatches,
+      });
+
+      this.selectedSessionImages = matchedImages;
+    } catch (error) {
+      console.error('[UserDashboardPage] ✕ Error searching in-memory session images:', error);
+      this.selectedSessionImages = [];
+    }
+  }
+
+  /**
    * Navigate to session image view
    */
   viewSessionImages(session: SessionImage): void {
     if (!session.id) return;
+    this.selectedSessionForImages = session;
     this.selectedSessionImage = null; // Reset selected image
+    this.selectedSessionImages = [];
+    console.log('[UserDashboardPage] Viewing session object:', session);
+    // Fetch images from Firestore with imageKey matching
+    this.fetchSessionImagesFromFirestore(session);
     this.setPanel('sessionImage');
-    console.log('[DashboardPage] Viewing images for session:', session.id);
   }
 
   /**
-   * Get images for the selected session filtered by userId
+   * Get the selected session collection for the current image view
    */
-  getSessionImagesForViewing(sessionAssets: SessionImageAsset[]): SessionImageAsset[] {
-    if (!this.selectedSession?.id || !this.currentUserId) return [];
-    
-    const userId = this.currentUserId; // Non-null assertion for use in filter
-    
-    return sessionAssets.filter((image) => {
-      // Filter by sessionId
-      if (image.sessionId !== this.selectedSession?.id) return false;
-      
-      // Filter by userId - check if filename contains the userId
-      const filename = image.fileName || image.filename || image.name || '';
-      const hasUserIdMatch = filename.includes(`userId:${userId}`) || filename.includes(userId);
-      
-      console.log('[DashboardPage] Image filename:', filename, 'Has userId match:', hasUserIdMatch);
-      return hasUserIdMatch;
+  getSelectedSessionImageCollection(): { session: any; images: SessionImageAsset[] } | null {
+    const selectedSession = this.selectedSessionForImages;
+    if (!selectedSession) {
+      return null;
+    }
+
+    const imageKeys = (selectedSession.imageKeys || [])
+      .map((key) => key.trim())
+      .filter((key) => !!key);
+
+    if (!imageKeys.length) {
+      return { session: selectedSession, images: [] };
+    }
+
+    const imageKeySet = new Set(imageKeys);
+    const selectedCollection = this.sessionImageCollection.find((item) => item.session?.id === selectedSession.id);
+    const fallbackImages = this.sessionImageCollection.flatMap((item) => item.images || []);
+    const sourceImages = selectedCollection?.images || fallbackImages;
+
+    const matchedImages = sourceImages.filter((image) => {
+      const filename = (image.filename || image.fileName || '').trim();
+      return !!filename && imageKeySet.has(filename);
     });
+
+    return {
+      session: selectedSession,
+      images: matchedImages,
+    };
   }
 
   /**
@@ -3165,7 +3243,122 @@ export class UserDashboardPage {
    */
   selectSessionImageForMetadata(image: SessionImageAsset): void {
     this.selectedSessionImage = image;
-    console.log('[DashboardPage] Selected image for metadata:', image);
+    console.log('[UserDashboardPage] Selected image for metadata:', image);
+    
+    // Reset S3 loading state
+    this.s3LoadError = null;
+    this.s3ImageDisplayMode = 'original';
+    this.s3LoadedImages = { original: null, withBoxes: null };
+    
+    // Start fetching S3 images
+    this.fetchSessionImageFromS3(image);
+  }
+
+  /**
+   * Fetch session image from S3 and populate the loaded images
+   * Logs the session image object and fetches both original and withBoxes versions
+   */
+  async fetchSessionImageFromS3(image: SessionImageAsset): Promise<void> {
+    try {
+      this.isS3ImageLoading = true;
+      this.s3LoadError = null;
+      this.s3LoadingProgressText = 'Fetching image from S3...';
+
+      // Log the session image object to console
+      console.log('[UserDashboardPage] Session Image Object Details:', {
+        id: image.id,
+        sessionId: image.sessionId,
+        fileName: image.fileName,
+        filename: image.filename,
+        name: image.name,
+        originalName: image.originalName,
+        createdAt: image.createdAt,
+        imageUrl: image.imageUrl,
+        imageUrls: image.imageUrls,
+        images: image.images,
+        originalUrl: image.originalUrl,
+        // Extended properties if they exist in the actual object
+        ...image
+      });
+
+      // Check if S3 keys exist
+      const hasOriginalS3Key = !!(image as any).originalS3Key;
+      const hasWithBoxesS3Key = !!(image as any).withBoxesS3Key;
+
+      if (!hasOriginalS3Key && !hasWithBoxesS3Key) {
+        this.s3LoadError = 'No S3 keys found for this image. Available URLs will be displayed instead.';
+        console.warn('[UserDashboardPage] No S3 keys found:', image);
+        this.isS3ImageLoading = false;
+        return;
+      }
+
+      // Fetch original image if S3 key exists
+      if (hasOriginalS3Key) {
+        this.s3LoadingProgressText = 'Fetching original image...';
+        try {
+          const originalUrl = await this.imageStorage.fetchS3ObjectAsDataUrl((image as any).originalS3Key);
+          if (originalUrl) {
+            this.s3LoadedImages.original = originalUrl;
+            console.log('[UserDashboardPage] Original image fetched successfully');
+          } else {
+            console.warn('[UserDashboardPage] Failed to fetch original image - returned null');
+          }
+        } catch (error) {
+          console.error('[UserDashboardPage] Error fetching original image:', error);
+        }
+      }
+
+      // Fetch withBoxes image if S3 key exists
+      if (hasWithBoxesS3Key) {
+        this.s3LoadingProgressText = 'Fetching image with boxes...';
+        try {
+          const withBoxesUrl = await this.imageStorage.fetchS3ObjectAsDataUrl((image as any).withBoxesS3Key);
+          if (withBoxesUrl) {
+            this.s3LoadedImages.withBoxes = withBoxesUrl;
+            console.log('[UserDashboardPage] WithBoxes image fetched successfully');
+          } else {
+            console.warn('[UserDashboardPage] Failed to fetch withBoxes image - returned null');
+          }
+        } catch (error) {
+          console.error('[UserDashboardPage] Error fetching withBoxes image:', error);
+        }
+      }
+
+      this.s3LoadingProgressText = 'Images loaded successfully!';
+      console.log('[UserDashboardPage] S3 image loading complete. Loaded images:', this.s3LoadedImages);
+    } catch (error) {
+      this.s3LoadError = `Error loading images from S3: ${error instanceof Error ? error.message : 'Unknown error'}`;
+      console.error('[UserDashboardPage] Error in fetchSessionImageFromS3:', error);
+    } finally {
+      this.isS3ImageLoading = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  /**
+   * Toggle between original and withBoxes display mode
+   */
+  toggleS3ImageDisplayMode(): void {
+    if (this.s3LoadedImages.original && this.s3LoadedImages.withBoxes) {
+      this.s3ImageDisplayMode = this.s3ImageDisplayMode === 'original' ? 'withBoxes' : 'original';
+      this.cdr.markForCheck();
+    }
+  }
+
+  /**
+   * Get the current S3 image to display based on display mode
+   */
+  getCurrentS3Image(): string | null {
+    return this.s3ImageDisplayMode === 'original' 
+      ? this.s3LoadedImages.original 
+      : this.s3LoadedImages.withBoxes;
+  }
+
+  /**
+   * Check if both images are available for toggling
+   */
+  canToggleS3Images(): boolean {
+    return !!(this.s3LoadedImages.original && this.s3LoadedImages.withBoxes);
   }
 
   /**
@@ -3203,6 +3396,7 @@ export class UserDashboardPage {
    */
   backToSessions(): void {
     this.selectedSessionImage = null;
+    this.selectedSessionForImages = null;
     this.setPanel('sessions');
   }
 
@@ -3452,12 +3646,56 @@ export class UserDashboardPage {
    * Finish session and save
    */
   finishSession(): void {
-    // TODO: Implement session save logic
-    console.log('Finishing session with', this.getCurrentSessionImages().length, 'images');
+    // Transition to review session state instead of immediately returning
+    console.log('Finishing session — entering review state with', this.getCurrentSessionImages().length, 'images');
+    // Prepare review images from current session images
+    try {
+      const images = this.getCurrentSessionImages();
+      // Normalize images to imagePaths used by gallery/review UI
+      this.imagePaths = images.map((img: any) => ({
+        original: img.original || img.imageUrl || '',
+        withBoxes: img.withBoxes || img.original || img.imageUrl || '',
+        fileName: img.fileName || img.filename || img.name || ''
+      }));
+    } catch (e) {
+      console.warn('[UserDashboardPage] finishSession: failed to build review imagePaths', e);
+      this.imagePaths = [];
+    }
+
+    // reset selection and counters in editor, but keep images for review
     this.sessionIsPristine = true;
     this.currentImageIndex = 0;
+
+    // Set active panel to reviewSession
+    this.activePanel = 'reviewSession';
+    this.cdr.markForCheck();
     this.backToSessions();
   }
+
+  /** Start a fresh session/editor view. Resets editor state and switches panel. */
+  startSession(): void {
+    console.log('[UserDashboardPage] Starting new session — resetting editor state');
+    this.sessionIsPristine = true;
+    this.sessionEditorImages = [];
+    this.capturedImages = [];
+    this.sessionImagePaths = [];
+    this.imagePaths = [];
+    this.currentImageIndex = 0;
+    this.photosTaken = 0;
+    this.photosProcessed = 0;
+    this.selectedSessionId = null;
+    // Use setPanel so other panel-specific resets run
+    this.setPanel('startSession');
+    this.cdr.markForCheck();
+  }
+
+  // Review dropdowns/options (mirrored from feedback page)
+  reviewDropdownDirection: string = '';
+  reviewDropdownShape: string = '';
+  reviewDropdownSeverity: string = '';
+  reviewDropdownOptionsDirection: string[] = ['Horizontal', 'Vertical', 'Diagonal', 'Other'];
+  reviewDropdownOptionsShape: string[] = ['Straight', 'Curved', 'Branching', 'Other'];
+  reviewDropdownOptionsSeverity: string[] = ['Minor', 'Moderate', 'Severe'];
 
   // Finish button action - navigates to feedback page
   goToFeedBackPage(): void {

@@ -552,26 +552,44 @@
 				</div>
 				<ng-container *ngIf="officeMarkers$ | async as officeMarkers">
 					<div class="office-list" *ngIf="officeMarkers.length > 0; else noOfficeMarkers">
-						<article class="office-card" *ngFor="let office of officeMarkers">
-							<div class="office-card__avatar">
-								<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-									<circle cx="32" cy="32" r="32" fill="#90b4d4"/>
-									<circle cx="32" cy="26" r="10" fill="#fff" fill-opacity="0.85"/>
-									<ellipse cx="32" cy="52" rx="18" ry="12" fill="#fff" fill-opacity="0.75"/>
-								</svg>
+						<article class="office-card" *ngFor="let office of officeMarkers" (click)="openLocationAccountModal(office,$event)" role="button" tabindex="0">
+							<!-- Left Section: Avatar + Location Name -->
+							<div class="office-card__left">
+								<div class="office-card__avatar">{{ getProfileInitials({ firstName: office.locationName }) }}</div>
+								<div class="office-card__name">{{ office.locationName || 'N/A' }}</div>
 							</div>
-							<div class="office-card__info">
-								<div class="office-card__row">
-									<span class="office-card__label">Location Name</span>
-									<span class="office-card__value">{{ office.locationName || 'N/A' }}</span>
+							
+							<!-- Center Section: Contact Information -->
+							<div class="office-card__center">
+								<div class="office-card__contact-header">Contact Information:</div>
+								<div class="office-card__contact-items">
+									<div class="office-card__contact-item" *ngIf="office.contactInfo">
+										<span>{{ office.contactInfo }}</span>
+									</div>
+									<div class="office-card__contact-item" *ngIf="office.email">
+										<span>{{ office.email }}</span>
+									</div>
+									<div class="office-card__contact-item" *ngIf="!office.contactInfo && !office.email">
+										<span>N/A</span>
+									</div>
 								</div>
-								<div class="office-card__row">
-									<span class="office-card__label">Address</span>
-									<span class="office-card__value">{{ office.address || 'N/A' }}</span>
+							</div>
+							
+							<!-- Right Section: Time Information -->
+							<div class="office-card__right">
+								<div class="office-card__time-section">
+									<div class="office-card__time-label">Time</div>
+									<div class="office-card__time-item">
+										<span class="office-card__time-title">Available Time:</span>
+										<span class="office-card__time-value">{{ office.availableTime || 'N/A' }}</span>
+									</div>
+									<div class="office-card__time-item">
+										<span class="office-card__time-title">Unavailable Time:</span>
+										<span class="office-card__time-value">{{ office.unavailableTime || 'N/A' }}</span>
+									</div>
 								</div>
-								<div class="office-card__row">
-									<span class="office-card__label">Contact Info</span>
-									<span class="office-card__value">{{ office.contactInfo || 'N/A' }}</span>
+								<div class="office-card__menu-btn" (click)="$event.stopPropagation()">
+									⋮
 								</div>
 							</div>
 						</article>
@@ -621,7 +639,21 @@
 							<!-- Right Panel: Form -->
 							<section class="add-office-form-panel">
 								<div class="add-office-form-panel__inner">
-									<h2 class="add-office-modal__title">Add Address</h2>
+									<div class="add-office-form-panel__header">
+										<h2 class="add-office-modal__title">Add Address</h2>
+										<button
+											class="add-office-form__confirm add-office-form__confirm--header"
+											type="submit"
+											[disabled]="!canSubmitOfficeForm"
+											[attr.aria-disabled]="!canSubmitOfficeForm"
+										>
+											<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+												<path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2Z" fill="currentColor"></path>
+												<path d="m9 12 2 2 4-4" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"></path>
+											</svg>
+											Confirm Address
+										</button>
+									</div>
 
 									<!-- Basic Information Section -->
 									<div class="add-office-section">
@@ -661,14 +693,26 @@
 												<label class="add-office-form__label">Available Time:</label>
 												<input
 													class="add-office-form__input"
-													type="text"
+													type="time"
 													[(ngModel)]="newOfficeForm.availableTime"
 													name="availableTime"
-													placeholder="Enter available time"
 													autocomplete="off"
 												/>
 											</div>
 
+											<div class="add-office-form__field">
+												<label class="add-office-form__label">Unavailable Time:</label>
+												<input
+													class="add-office-form__input"
+													type="time"
+													[(ngModel)]="newOfficeForm.unavailableTime"
+													name="unavailableTime"
+													autocomplete="off"
+												/>
+											</div>
+										</div>
+
+										<div class="add-office-form__row">
 											<div class="add-office-form__field">
 												<label class="add-office-form__label">Email address <span class="add-office-form__optional">*Optional</span></label>
 												<input
@@ -701,13 +745,22 @@
 												autocomplete="off"
 											/>
 										</div>
+										<app-dashboard-leaflet-map (locationSelected)="onOfficeLocationSelected($event); closeAddOfficeMapModal()"></app-dashboard-leaflet-map>
 
-										<div class="add-office-map-container">
-											<div class="add-office-map-hint">Select location on the map</div>
-											<div class="add-office-form__map">
-												<app-dashboard-leaflet-map (locationSelected)="onOfficeLocationSelected($event)"></app-dashboard-leaflet-map>
+										<!-- <div class="add-office-map-container">
+											<div class="add-office-map-hint">Click to select location on the map</div>
+											<div class="add-office-form__map" (click)="openAddOfficeMapModal()">
+												<div class="add-office-form__map-preview" (click)="openAddOfficeMapModal()">
+													<div class="add-office-form__map-placeholder">
+														<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+															<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+															<circle cx="12" cy="10" r="3"></circle>
+														</svg>
+													  
+													</div>
+												</div>
 											</div>
-										</div>
+										</div> -->
 									</div>
 
 									<!-- Existing Markers Section -->
@@ -730,18 +783,16 @@
 										</div>
 									</ng-container>
 
-									<button
-										class="add-office-form__confirm"
-										type="submit"
-										[disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)"
-										[attr.aria-disabled]="!isOfficeFormComplete || (isOfficeAdmin && !selectedOfficeUserId) || (!isOfficeAdmin && !currentUserId)"
-									>
-										<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-											<path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2Z" fill="currentColor"></path>
-											<path d="m9 12 2 2 4-4" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"></path>
-										</svg>
-										Confirm Address
-									</button>
+									<!-- Map Modal Overlay -->
+									<div class="add-office-map-overlay" *ngIf="showAddOfficeMapModal" (click)="closeAddOfficeMapModal()" aria-modal="true" role="dialog" aria-label="Select location on map">
+										<div class="add-office-map-modal" (click)="$event.stopPropagation()">
+											<button class="add-office-map-modal__close" type="button" (click)="closeAddOfficeMapModal()" aria-label="Close map">✕</button>
+											<h3 class="add-office-map-modal__title">Select Location</h3>
+											<div class="add-office-map-modal__content">
+												<app-dashboard-leaflet-map (locationSelected)="onOfficeLocationSelected($event); closeAddOfficeMapModal()"></app-dashboard-leaflet-map>
+											</div>
+										</div>
+									</div>
 								</div>
 							</section>
 						</div>
@@ -993,11 +1044,7 @@
 					<article 
 						class="session-card" 
 						*ngFor="let session of getFilteredAndSearchedSessions(filteredSessions(sessions))"
-						[class.is-selected]="selectedSession?.id === session.id"
 							[class.is-menu-open]="isSessionCardMenuOpen(session)"
-						(click)="setSelectedSession(session)"
-						role="button"
-						tabindex="0"
 					>
 						<div class="session-card__preview">
 							<!-- <div class="session-card__avatar" [style.backgroundImage]="getSessionAvatarImage(session)"></div> -->
@@ -1040,6 +1087,9 @@
 									<span>{{ (session.imageKeys?.length || session.imageUrls?.length || session.images?.length || 0) }} items</span>
 								</div>
 							</div>
+							<button class="session-card__continue-btn" type="button" (click)="viewSessionImages(session)">
+								Continue →
+							</button>
 						</div>
 					</article>
 
@@ -1049,33 +1099,102 @@
 					</div>
 				</div>
 
-				<!-- Selected Session Details -->
-				<section class="selected-session" *ngIf="selectedSession">
-					<div class="selected-session__header">
-						<div>
-							<h3>{{ getSessionName(selectedSession) }}</h3>
-							<p>{{ getSessionCreatedAt(selectedSession) }}</p>
-						</div>
-						<button class="clear-button" type="button" (click)="clearSelectedSession()">Clear</button>
-					</div>
-
-					<ng-container *ngIf="sessionAssets$ | async as sessionAssets">
-						<ng-container *ngIf="selectedSessionImages(sessionAssets) as sessionImages">
-							<div class="image-grid" *ngIf="sessionImages.length; else noSessionImages">
-								<article class="image-card" *ngFor="let image of sessionImages">
-									<div class="image-card__frame" [style.backgroundImage]="getImageUrl(image)"></div>
-									<h4>{{ getImageFileName(image) }}</h4>
-									<p>{{ formatCreatedAt(image.createdAt || null) }}</p>
-								</article>
+				<!-- Location Account Profile Modal -->
+				<div class="location-account-profile-overlay" *ngIf="showLocationAccountModal && selectedLocationAccountMarker" (click)="closeLocationAccountModal()" aria-modal="true" role="dialog" aria-label="Location details">
+					<div class="location-account-profile-modal" (click)="$event.stopPropagation()">
+						<button class="location-account-profile-modal__close" type="button" (click)="closeLocationAccountModal()" aria-label="Close">✕</button>
+						<div class="location-account-profile-modal__header">
+							<div class="location-account-profile-modal__avatar" aria-hidden="true">{{ selectedLocationAccountMarker.locationName ? (selectedLocationAccountMarker.locationName | slice:0:2) : 'NA' }}</div>
+							<div class="location-account-profile-modal__info">
+								<h2>{{ selectedLocationAccountMarker.locationName || 'Location' }}</h2>
+								<p>{{ selectedLocationAccountMarker.address || 'No address provided' }}</p>
 							</div>
-							<ng-template #noSessionImages>
-								<p class="empty-state">No images are linked to this session yet.</p>
-							</ng-template>
-						</ng-container>
-					</ng-container>
-				</section>
+						</div>
+						<div class="location-account-profile-modal__content">
+							<div class="location-account-profile-modal__field"><strong>Contact</strong><div>{{ selectedLocationAccountMarker.contactInfo || 'N/A' }}</div></div>
+							<div class="location-account-profile-modal__field"><strong>Email</strong><div>{{ selectedLocationAccountMarker.email || 'N/A' }}</div></div>
+							<div class="location-account-profile-modal__field"><strong>Available</strong><div>{{ selectedLocationAccountMarker.availableTime || 'N/A' }}</div></div>
+							<div class="location-account-profile-modal__field"><strong>Unavailable</strong><div>{{ selectedLocationAccountMarker.unavailableTime || 'N/A' }}</div></div>
+							<div class="location-account-profile-modal__actions">
+								<button class="account-action account-action--hard" type="button" (click)="deleteLocationAccount()" [disabled]="isDeletingLocation">
+									{{ isDeletingLocation ? 'Deleting...' : 'Delete Location' }}
+								</button>
+								<button class="account-action" type="button" (click)="closeLocationAccountModal()">Close</button>
+							</div>
+						</div>
+					</div>
+				</div>
 			</section>
 			</ng-container>
+
+		<ng-container *ngIf="sessionAssets$ | async as sessionAssets">
+			<section class="session-image-panel" *ngIf="activePanel === 'sessionImage'">
+				<div class="session-image-panel__header">
+					<button class="back-button" type="button" (click)="backToSessions()" title="Back to sessions" aria-label="Back to sessions">
+						<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+							<path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+						</svg>
+					</button>
+					<div class="session-image-panel__title" *ngIf="selectedSessionForImages">
+						<h2>{{ getSessionName(selectedSessionForImages) }}</h2>
+						<p>{{ getSessionCreatedAt(selectedSessionForImages) }}</p>
+					</div>
+				</div>
+
+				<div class="session-images-grid-collection" *ngIf="selectedSessionImages.length > 0">
+					<div class="session-image-card" *ngFor="let image of selectedSessionImages" (click)="selectSessionImageForMetadata(image)" role="button" tabindex="0">
+						<div class="session-image-thumbnail" *ngIf="image.imageUrl">
+							<img [src]="image.imageUrl" [alt]="image.name || 'Session image'" class="session-image-img" loading="lazy" />
+						</div>
+						<div class="session-image-thumbnail session-image-thumbnail--empty" *ngIf="!image.imageUrl">
+							<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<rect x="2" y="4" width="28" height="20" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+								<circle cx="9" cy="10" r="2" fill="currentColor"/>
+								<path d="M2 24l8-8 6 6 14-14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+							</svg>
+						</div>
+						<div class="session-image-info">
+							<h4 class="session-image-name">{{ image.name || image.filename || 'Image' }}</h4>
+							<p class="session-image-filename" *ngIf="image.filename || image.fileName">{{ image.filename || image.fileName }}</p>
+							<p class="session-image-date" *ngIf="image.createdAt">{{ formatCreatedAt(image.createdAt) }}</p>
+						</div>
+					</div>
+				</div>
+
+				<div class="session-image-collection__empty" *ngIf="selectedSessionImages.length === 0">
+					<p>No images found for this session</p>
+					<p class="empty-subtitle">No image object filename matched this session's imageKeys.</p>
+				</div>
+
+				<div class="image-details-modal" *ngIf="selectedSessionImage" (click)="selectedSessionImage = null">
+					<div class="image-details-content" (click)="$event.stopPropagation()">
+						<button class="image-details-close" type="button" (click)="selectedSessionImage = null" aria-label="Close details">✕</button>
+						<div class="image-details-preview" *ngIf="selectedSessionImage.imageUrl">
+							<img [src]="selectedSessionImage.imageUrl" [alt]="selectedSessionImage.name || 'Image'" class="image-details-img" />
+						</div>
+						<div class="image-details-info">
+							<h3>Image Details</h3>
+							<div class="metadata-row" *ngIf="selectedSessionImage.filename || selectedSessionImage.fileName">
+								<span class="metadata-label">Filename:</span>
+								<span class="metadata-value">{{ selectedSessionImage.filename || selectedSessionImage.fileName }}</span>
+							</div>
+							<div class="metadata-row" *ngIf="selectedSessionImage.name">
+								<span class="metadata-label">Name:</span>
+								<span class="metadata-value">{{ selectedSessionImage.name }}</span>
+							</div>
+							<div class="metadata-row" *ngIf="selectedSessionImage.sessionId">
+								<span class="metadata-label">Session ID:</span>
+								<span class="metadata-value session-id-value">{{ selectedSessionImage.sessionId }}</span>
+							</div>
+							<div class="metadata-row" *ngIf="selectedSessionImage.createdAt">
+								<span class="metadata-label">Created:</span>
+								<span class="metadata-value">{{ formatCreatedAt(selectedSessionImage.createdAt) }}</span>
+							</div>
+						</div>
+					</div>
+				</div>
+			</section>
+		</ng-container>
 
 		<!-- Gallery Panel for All Session Images -->
 		<ng-container *ngIf="userGalleryImages$ | async as galleryImages">
