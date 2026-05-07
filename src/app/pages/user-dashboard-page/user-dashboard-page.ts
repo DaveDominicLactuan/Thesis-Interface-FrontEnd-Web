@@ -1712,6 +1712,8 @@ export class UserDashboardPage {
         return 'Gallery';
       case 'officeLocation':
         return 'Office';
+      case 'startNewSession':
+        return 'Start New Session';
       default:
         return 'Accounts';
     }
@@ -1731,6 +1733,8 @@ export class UserDashboardPage {
         return 'All Images with User Prefix';
       case 'officeLocation':
         return 'Location and Office Directory';
+      case 'startNewSession':
+        return 'Create a fresh upload session';
       default:
         return 'Engineer Accounts';
     }
@@ -1757,6 +1761,10 @@ export class UserDashboardPage {
       return 'Office';
     }
 
+    if (this.activePanel === 'startNewSession') {
+      return 'New Session';
+    }
+
     return this.activePanel === 'pending' ? 'Pending' : 'Accounts';
   }
 
@@ -1779,6 +1787,10 @@ export class UserDashboardPage {
 
     if (this.activePanel === 'officeLocation') {
       return 'Office Locations';
+    }
+
+    if (this.activePanel === 'startNewSession') {
+      return 'Start New Session';
     }
 
     return this.activePanel === 'pending' ? 'Pending Accounts' : 'Engineer Accounts';

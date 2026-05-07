@@ -837,10 +837,77 @@
 		</section>
 
 		<!-- New Start New Session Panel -->
-		<section class="start-new-session-panel" *ngIf="activePanel === 'startNewSession'" style="background-color: orange;">
+		<section class="start-new-session-panel" *ngIf="activePanel === 'startNewSession'" role="region" aria-label="Start New Session">
 			<div class="start-new-session-inner">
-				<h2>Start New Session</h2>
-				<p>Use this panel to begin a new session.</p>
+				<div class="start-new-session-copy">
+					<p class="start-new-session-kicker">Upload workflow</p>
+					<h2>Start New Session</h2>
+					<p>Choose one or more images to create a fresh session, run detection, and store the results.</p>
+				</div>
+
+				<input
+					#fileInput
+					type="file"
+					multiple
+					accept="image/*"
+					style="display: none;"
+					(change)="onFileSelected($event)"
+				/>
+
+				<div class="start-new-session-grid">
+					<button class="start-new-session-dropzone" type="button" (click)="initializeSessionAndPickImages()">
+						<svg class="start-new-session-dropzone__icon" width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+							<rect x="8" y="16" width="48" height="40" rx="2" stroke="currentColor" stroke-width="2"/>
+							<circle cx="20" cy="24" r="3" fill="currentColor"/>
+							<path d="M8 40l16-16 16 20 16-12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+						</svg>
+						<span class="start-new-session-dropzone__title">Tap to upload images</span>
+						<span class="start-new-session-dropzone__subtitle">Creates a session first, then opens the file picker.</span>
+					</button>
+
+					<div class="start-new-session-summary">
+						<div class="start-new-session-stat">
+							<span class="start-new-session-stat__label">Photos Taken</span>
+							<strong>{{ photosTaken }}</strong>
+						</div>
+						<div class="start-new-session-stat">
+							<span class="start-new-session-stat__label">Photos Processed</span>
+							<strong>{{ photosProcessed }}</strong>
+						</div>
+						<div class="start-new-session-stat">
+							<span class="start-new-session-stat__label">Cracks Detected</span>
+							<strong>{{ totalBoundingBoxesCreated }}</strong>
+						</div>
+						<div class="start-new-session-stat">
+							<span class="start-new-session-stat__label">Session State</span>
+							<strong>{{ sessionIsPristine ? 'Ready' : 'Editing' }}</strong>
+						</div>
+					</div>
+				</div>
+
+				<div class="start-new-session-actions">
+					<button class="start-new-session-primary" type="button" (click)="initializeSessionAndPickImages()">Create Session &amp; Upload</button>
+					<button class="start-new-session-secondary" type="button" (click)="toggleSessionPristineState()">Reset Session</button>
+				</div>
+
+				<div class="start-new-session-preview" *ngIf="sessionEditorImages.length > 0">
+					<div class="start-new-session-preview__header">
+						<h3>Recent uploads</h3>
+						<span>{{ sessionEditorImages.length }} image(s)</span>
+					</div>
+					<div class="start-new-session-thumbs">
+						<button
+							type="button"
+							class="start-new-session-thumb"
+							*ngFor="let img of sessionEditorImages"
+							[class.is-selected]="selectedThumbSrc === (showWithBoxes && img.withBoxes ? img.withBoxes : img.original)"
+							(click)="onStoredThumbClick(img)"
+						>
+							<img [src]="showWithBoxes && img.withBoxes ? img.withBoxes : img.original" [alt]="img.fileName || 'Session image'" />
+							<span>{{ getShortImageTitle(img.fileName || '') || 'Image' }}</span>
+						</button>
+					</div>
+				</div>
 			</div>
 		</section>
 
