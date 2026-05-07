@@ -12,8 +12,8 @@ import { RegistrationMapCoordinates } from '../../components/registration-leafle
 // import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 // import { Capacitor } from '@capacitor/core';
 
-// NOTE: CrackDetectionService may not be available in this environment
-// import { CrackDetectionService } from '../../services/crack-detection.service';
+// NOTE: CrackDetectionService is in the Ionic mobile project, not available in web dashboard
+// The service is called optionally in processDataUrl with runtime type checking
 
 type UserProfile = {
   id?: string;
@@ -333,6 +333,19 @@ export class UserDashboardPage {
   galleryViewMode: 'grid' | 'list' = 'grid'; // Gallery view mode
   sessionGallerySort: 'date-newest' | 'date-oldest' | 'name-az' | 'name-za' = 'date-newest'; // Gallery sort option
   sessionEditorImages: Array<{ original: string; withBoxes?: string; fileName?: string; createdAt?: any }> = []; // Working copy of images for editing
+  startNewSessionState: 'startSession' | 'sessionStart' | 'feedbackAndSaving' = 'startSession';
+  
+  // Feedback and Saving State (Design 3) - Form controls for editing session image properties
+  feedbackImageDisplayMode: 'original' | 'withBoxes' = 'original'; // Toggle between original and withBoxes
+  feedbackDropdownType: string = ''; // Type of Crack (from feedback-page)
+  feedbackDropdownShape: string = ''; // Shape (from feedback-page)
+  feedbackDropdownSeverity: string = ''; // Severity (from feedback-page)
+  feedbackZoomLevel: number = 100; // Zoom percentage for image viewer
+  feedbackCurrentImageIndex: number = 0; // Track current image in feedback gallery
+  // Dropdown options matching feedback-page
+  dropdownOptionsType: string[] = ['branching', 'diagonal', 'horizontal', 'map/web', 'vertical'];
+  dropdownOptionsShape: string[] = ['branching', 'curved', 'mapped/network', 'straight'];
+  dropdownOptionsSeverity: string[] = ['hairline', 'minor', 'moderate', 'severe'];
   
   // Process Window state
   private backButtonSub: any; // hardware back handler
@@ -771,12 +784,13 @@ export class UserDashboardPage {
 
   @ViewChild('messagesContainer') private messagesContainer?: ElementRef<HTMLElement>;
 
-  // NOTE: crackDetectionService is optional and may not be injected
+  // NOTE: crackDetectionService is optional and may not be available in web environment
   private crackDetectionService?: any;
 
   constructor(private firestore: Firestore, private chatService: ChatService, public auth3: Auth3Service, private imageStorage: ImageStorage, private cdr: ChangeDetectorRef,
     private router: Router
   ) {
+    // CrackDetectionService is called optionally in processDataUrl if available
     // Initialize observables as empty - user-dashboard doesn't need to fetch global users/pendingAccounts
     this.userProfiles$ = of([]);
     this.pendingAccounts$ = of([]);
@@ -1471,6 +1485,7 @@ export class UserDashboardPage {
     try {
       // Create a new session for image upload
       await this.createNewSession();
+      this.startNewSessionState = 'sessionStart';
       // Open file picker without changing pristine state - that will happen when files are actually selected
       setTimeout(() => this.pickImagesMobile(), 100);
       console.log('[UserDashboardPage] Session initialized and file picker opened');
@@ -1665,6 +1680,11 @@ export class UserDashboardPage {
     // Load gallery images when switching to allSessionImages panel
     if (panel === 'allSessionImages') {
       this.loadUserGalleryImages();
+    }
+
+    if (panel === 'startNewSession') {
+      this.startNewSessionState = 'startSession';
+      this.cdr.markForCheck();
     }
   }
 
@@ -2256,6 +2276,7 @@ export class UserDashboardPage {
       // Reset state
       this.isProcessing = false;
       this.resetSessionPristineState();
+      this.startNewSessionState = 'startSession';
       this.cdr.detectChanges();
 
       alert(`Session "${session.name}" saved successfully with ${sessionImages.length} image(s)`);
@@ -2512,6 +2533,26 @@ export class UserDashboardPage {
 
     this.selectedImageTitle = title;
     console.log('[UserDashboardPage] Center thumbnail selected:', { title, src });
+  }
+
+  /**
+   * Debounce scroll events from the thumbnail strip and recenter the selected item.
+   */
+  onThumbnailScroll(event: Event): void {
+    try {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+
+      if (this._thumbScrollTimeout) {
+        clearTimeout(this._thumbScrollTimeout);
+      }
+
+      this._thumbScrollTimeout = setTimeout(() => {
+        this.detectCenterThumbnail();
+      }, 100);
+    } catch (error) {
+      console.warn('[UserDashboardPage] onThumbnailScroll failed', error);
+    }
   }
 
   /**
@@ -3456,6 +3497,10 @@ export class UserDashboardPage {
   goToPreviousImage(): void {
     if (this.currentImageIndex > 0) {
       this.currentImageIndex--;
+      if (this.startNewSessionState === 'feedbackAndSaving') {
+        this.feedbackCurrentImageIndex = this.currentImageIndex;
+        this.updateFeedbackFormFromCurrentImage();
+      }
       this.cdr.markForCheck();
     }
   }
@@ -3467,6 +3512,10 @@ export class UserDashboardPage {
     const images = this.getCurrentSessionImages();
     if (this.currentImageIndex < images.length - 1) {
       this.currentImageIndex++;
+      if (this.startNewSessionState === 'feedbackAndSaving') {
+        this.feedbackCurrentImageIndex = this.currentImageIndex;
+        this.updateFeedbackFormFromCurrentImage();
+      }
       this.cdr.markForCheck();
     }
   }
@@ -3476,6 +3525,10 @@ export class UserDashboardPage {
    */
   selectImageFromGallery(index: number): void {
     this.currentImageIndex = index;
+    if (this.startNewSessionState === 'feedbackAndSaving') {
+      this.feedbackCurrentImageIndex = index;
+      this.updateFeedbackFormFromCurrentImage();
+    }
     this.cdr.markForCheck();
   }
 
@@ -3486,6 +3539,23 @@ export class UserDashboardPage {
   toggleImageDisplay(): void {
     this.showWithBoxes = !this.showWithBoxes;
     this.detectCenterThumbnail();
+    this.cdr.markForCheck();
+  }
+
+  /**
+   * Update feedback form fields from the currently selected image's prediction data
+   */
+  updateFeedbackFormFromCurrentImage(): void {
+    const currentImg = this.getCurrentSessionImage();
+    if (currentImg && currentImg.prediction) {
+      this.feedbackDropdownType = currentImg.prediction.type || '';
+      this.feedbackDropdownShape = currentImg.prediction.shape || '';
+      this.feedbackDropdownSeverity = currentImg.prediction.severity || '';
+    } else {
+      this.feedbackDropdownType = '';
+      this.feedbackDropdownShape = '';
+      this.feedbackDropdownSeverity = '';
+    }
     this.cdr.markForCheck();
   }
 
@@ -3687,6 +3757,7 @@ export class UserDashboardPage {
   /** Start a fresh session/editor view. Resets editor state and switches panel. */
   startSession(): void {
     console.log('[UserDashboardPage] Starting new session — resetting editor state');
+    this.startNewSessionState = 'startSession';
     this.sessionIsPristine = true;
     this.sessionEditorImages = [];
     this.capturedImages = [];
@@ -3701,6 +3772,36 @@ export class UserDashboardPage {
     this.cdr.markForCheck();
   }
 
+  /** Move the new-session flow into the confirmation/save step. */
+  startNewSessionFeedbackAndSaving(): void {
+    this.startNewSessionState = 'feedbackAndSaving';
+    // Initialize feedback form from current image
+    this.feedbackCurrentImageIndex = this.currentImageIndex;
+    this.updateFeedbackFormFromCurrentImage();
+    this.cdr.markForCheck();
+  }
+
+  /** Return from save/feedback view back to the image editor state. */
+  backToStartNewSessionEditor(): void {
+    this.startNewSessionState = 'sessionStart';
+    this.cdr.markForCheck();
+  }
+
+  decreaseFeedbackZoom(): void {
+    this.feedbackZoomLevel = Math.max(50, this.feedbackZoomLevel - 10);
+    this.cdr.markForCheck();
+  }
+
+  increaseFeedbackZoom(): void {
+    this.feedbackZoomLevel = Math.min(200, this.feedbackZoomLevel + 10);
+    this.cdr.markForCheck();
+  }
+
+  resetFeedbackZoom(): void {
+    this.feedbackZoomLevel = 100;
+    this.cdr.markForCheck();
+  }
+
   // Review dropdowns/options (mirrored from feedback page)
   reviewDropdownDirection: string = '';
   reviewDropdownShape: string = '';
@@ -3711,9 +3812,13 @@ export class UserDashboardPage {
 
   // Finish button action - navigates to feedback page
   goToFeedBackPage(): void {
-    // TODO: Implement navigation to feedback page
-    // This should navigate to the feedback/completion page after session
-    console.log('Navigate to feedback page');
+    const sessionId = this.selectedSessionId || null;
+    if (sessionId) {
+      this.router.navigate(['/feedback-page'], { queryParams: { sessionId } });
+      return;
+    }
+
+    this.router.navigate(['/feedback-page']);
   }
 
   goLandingPage() {
