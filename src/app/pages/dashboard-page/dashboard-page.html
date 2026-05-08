@@ -79,7 +79,7 @@
 		</aside>
 
 		<main class="content">
-			<div class="content__hero" *ngIf="activePanel !== 'allSessionImages' && activePanel !== 'network'">
+			<div class="content__hero" *ngIf="activePanel !== 'allSessionImages' && activePanel !== 'network' && activePanel !== 'sessionImage'">
 				<div class="content__hero-copy">
 					<h2>{{ panelHeaderTitle }}</h2>
 					<!-- <p>{{ panelSubtitle }}</p> -->
@@ -1045,6 +1045,11 @@
 						class="session-card" 
 						*ngFor="let session of getFilteredAndSearchedSessions(filteredSessions(sessions))"
 							[class.is-menu-open]="isSessionCardMenuOpen(session)"
+						(click)="viewSessionImages(session)"
+						role="button"
+						tabindex="0"
+						(keydown.enter)="viewSessionImages(session)"
+						(keydown.space)="$event.preventDefault(); viewSessionImages(session)"
 					>
 						<div class="session-card__preview">
 							<!-- <div class="session-card__avatar" [style.backgroundImage]="getSessionAvatarImage(session)"></div> -->
@@ -1067,7 +1072,7 @@
 									class="session-card__menu session-card__menu-button"
 									type="button"
 									aria-label="Session options"
-									(click)="toggleSessionCardMenu(session, $event)"
+									(click)="toggleSessionCardMenu(session, $event); $event.stopPropagation()"
 								>
 									⋮
 								</button>
@@ -1087,7 +1092,7 @@
 									<span>{{ (session.imageKeys?.length || session.imageUrls?.length || session.images?.length || 0) }} items</span>
 								</div>
 							</div>
-							<button class="session-card__continue-btn" type="button" (click)="viewSessionImages(session)">
+							<button class="session-card__continue-btn" type="button" (click)="viewSessionImages(session); $event.stopPropagation()">
 								Continue →
 							</button>
 						</div>
@@ -1128,70 +1133,174 @@
 			</ng-container>
 
 		<ng-container *ngIf="sessionAssets$ | async as sessionAssets">
+			<!-- Session Image Viewer Panel - Inspection Design -->
 			<section class="session-image-panel" *ngIf="activePanel === 'sessionImage'">
-				<div class="session-image-panel__header">
-					<button class="back-button" type="button" (click)="backToSessions()" title="Back to sessions" aria-label="Back to sessions">
-						<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-							<path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-						</svg>
-					</button>
-					<div class="session-image-panel__title" *ngIf="selectedSessionForImages">
-						<h2>{{ getSessionName(selectedSessionForImages) }}</h2>
-						<p>{{ getSessionCreatedAt(selectedSessionForImages) }}</p>
-					</div>
-				</div>
-
-				<div class="session-images-grid-collection" *ngIf="selectedSessionImages.length > 0">
-					<div class="session-image-card" *ngFor="let image of selectedSessionImages" (click)="selectSessionImageForMetadata(image)" role="button" tabindex="0">
-						<div class="session-image-thumbnail" *ngIf="image.imageUrl">
-							<img [src]="image.imageUrl" [alt]="image.name || 'Session image'" class="session-image-img" loading="lazy" />
-						</div>
-						<div class="session-image-thumbnail session-image-thumbnail--empty" *ngIf="!image.imageUrl">
-							<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-								<rect x="2" y="4" width="28" height="20" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
-								<circle cx="9" cy="10" r="2" fill="currentColor"/>
-								<path d="M2 24l8-8 6 6 14-14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+				<!-- Header with Back, Title, and Save Button -->
+				<div class="inspection-header">
+					<div class="inspection-header__left">
+						<button class="back-link" type="button" (click)="backToSessions()" title="Back to sessions" aria-label="Back to sessions">
+							<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M12 15l-5-5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 							</svg>
-						</div>
-						<div class="session-image-info">
-							<h4 class="session-image-name">{{ image.name || image.filename || 'Image' }}</h4>
-							<p class="session-image-filename" *ngIf="image.filename || image.fileName">{{ image.filename || image.fileName }}</p>
-							<p class="session-image-date" *ngIf="image.createdAt">{{ formatCreatedAt(image.createdAt) }}</p>
-						</div>
+							<span>Back to History</span>
+						</button>
+					</div>
+					
+					<div class="inspection-header__center">
+						<h1 class="inspection-title">Inspection</h1>
+						<p class="inspection-subtitle">Review and edit crack detection results</p>
+					</div>
+					
+					<div class="inspection-header__right">
+						<button class="save-session-btn" type="button" aria-label="Save session">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+								<path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+							</svg>
+							<span>Save Session</span>
+						</button>
 					</div>
 				</div>
 
+				<!-- Main Content Layout -->
+				<ng-container *ngIf="selectedSessionImages.length > 0">
+					<div class="inspection-layout">
+						<!-- Left: Image Viewer -->
+						<div class="inspection-viewer">
+							<!-- Viewer Controls Bar -->
+							<div class="viewer-controls">
+								<span class="zoom-display">100%</span>
+								<div class="zoom-buttons">
+									<button type="button" class="zoom-btn" aria-label="Zoom out">−</button>
+									<button type="button" class="zoom-btn" aria-label="Zoom in">+</button>
+								</div>
+								<div class="display-mode-toggle" role="group" aria-label="Image display mode">
+									<button
+										type="button"
+										class="display-mode-btn"
+										[class.active]="sessionImageDisplayMode === 'original'"
+										(click)="setSessionImageDisplayMode('original')"
+									>
+										Original
+									</button>
+									<button
+										type="button"
+										class="display-mode-btn"
+										[class.active]="sessionImageDisplayMode === 'withBoxes'"
+										[disabled]="!hasWithBoxesImageForActiveSelection()"
+										(click)="setSessionImageDisplayMode('withBoxes')"
+									>
+										With Boxes
+									</button>
+								</div>
+								<span class="display-mode-pill">{{ getSessionImageDisplayModeLabel() }}</span>
+								<button type="button" class="control-icon" aria-label="Fullscreen">
+									<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+									</svg>
+								</button>
+								<button type="button" class="control-icon" aria-label="Refresh">
+									<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<polyline points="23 4 23 10 17 10"></polyline>
+										<path d="M20.49 15a9 9 0 1 1-2-8.12"></path>
+									</svg>
+								</button>
+							</div>
+
+							<!-- Main Image Display -->
+							<div class="image-viewer-main" *ngIf="selectedSessionImage">
+								<img 
+									*ngIf="getSessionImageDisplayUrl(selectedSessionImage)" 
+									[src]="getSessionImageDisplayUrl(selectedSessionImage)" 
+									[alt]="selectedSessionImage.name || 'Inspection image'" 
+									class="main-image" 
+								/>
+							</div>
+
+							<!-- Fallback: Show first image -->
+							<div class="image-viewer-main" *ngIf="!selectedSessionImage && selectedSessionImages.length > 0">
+								<img 
+									[src]="getSessionImageDisplayUrl(selectedSessionImages[0])" 
+									[alt]="selectedSessionImages[0].name || 'Session image'" 
+									class="main-image" 
+									(click)="selectSessionImageForMetadata(selectedSessionImages[0])"
+								/>
+							</div>
+						</div>
+
+						<!-- Right: Metadata Form -->
+						<div class="inspection-sidebar">
+							<div class="metadata-form" *ngIf="selectedSessionImage">
+								<!-- Type of Crack -->
+								<div class="form-group">
+									<label for="crack-type">Type of Crack</label>
+									<select id="crack-type" class="form-input">
+										<option>Horizontal</option>
+										<option>Vertical</option>
+										<option>Diagonal</option>
+										<option>Network</option>
+									</select>
+								</div>
+
+								<!-- Shape -->
+								<div class="form-group">
+									<label for="crack-shape">Shape</label>
+									<select id="crack-shape" class="form-input">
+										<option>Straight</option>
+										<option>Curved</option>
+										<option>Jagged</option>
+									</select>
+								</div>
+
+								<!-- Severity of Crack -->
+								<div class="form-group">
+									<label for="crack-severity">Severity of Crack</label>
+									<select id="crack-severity" class="form-input">
+										<option>Minor</option>
+										<option>Moderate</option>
+										<option>Severe</option>
+									</select>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<!-- Gallery Strip with Blue Border -->
+					<div class="inspection-gallery-strip">
+						<div class="gallery-cards-container">
+							<div 
+								class="session-image-card inspection-card" 
+								*ngFor="let image of selectedSessionImages; let imgIdx = index"
+								[attr.data-image-id]="image.id"
+								[class.active]="selectedSessionImage?.id === image.id"
+								(click)="selectSessionImageForMetadata(image)"
+								role="button"
+								tabindex="0"
+								[attr.aria-label]="'Image ' + (imgIdx + 1) + ' of ' + selectedSessionImages.length"
+							>
+								<div class="session-image-thumbnail" *ngIf="image.imageUrl">
+									<img 
+										[src]="image.original || image.imageUrl" 
+										[alt]="image.name || 'Thumbnail'"
+										class="session-image-img"
+										loading="lazy"
+									/>
+								</div>
+								<div class="session-image-thumbnail session-image-thumbnail--empty" *ngIf="!image.imageUrl">
+									<svg width="24" height="24" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+										<rect x="2" y="4" width="28" height="20" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+										<circle cx="9" cy="10" r="2" fill="currentColor"/>
+										<path d="M2 24l8-8 6 6 14-14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+									</svg>
+								</div>
+							</div>
+						</div>
+					</div>
+				</ng-container>
+
+				<!-- Empty State -->
 				<div class="session-image-collection__empty" *ngIf="selectedSessionImages.length === 0">
 					<p>No images found for this session</p>
 					<p class="empty-subtitle">No image object filename matched this session's imageKeys.</p>
-				</div>
-
-				<div class="image-details-modal" *ngIf="selectedSessionImage" (click)="selectedSessionImage = null">
-					<div class="image-details-content" (click)="$event.stopPropagation()">
-						<button class="image-details-close" type="button" (click)="selectedSessionImage = null" aria-label="Close details">✕</button>
-						<div class="image-details-preview" *ngIf="selectedSessionImage.imageUrl">
-							<img [src]="selectedSessionImage.imageUrl" [alt]="selectedSessionImage.name || 'Image'" class="image-details-img" />
-						</div>
-						<div class="image-details-info">
-							<h3>Image Details</h3>
-							<div class="metadata-row" *ngIf="selectedSessionImage.filename || selectedSessionImage.fileName">
-								<span class="metadata-label">Filename:</span>
-								<span class="metadata-value">{{ selectedSessionImage.filename || selectedSessionImage.fileName }}</span>
-							</div>
-							<div class="metadata-row" *ngIf="selectedSessionImage.name">
-								<span class="metadata-label">Name:</span>
-								<span class="metadata-value">{{ selectedSessionImage.name }}</span>
-							</div>
-							<div class="metadata-row" *ngIf="selectedSessionImage.sessionId">
-								<span class="metadata-label">Session ID:</span>
-								<span class="metadata-value session-id-value">{{ selectedSessionImage.sessionId }}</span>
-							</div>
-							<div class="metadata-row" *ngIf="selectedSessionImage.createdAt">
-								<span class="metadata-label">Created:</span>
-								<span class="metadata-value">{{ formatCreatedAt(selectedSessionImage.createdAt) }}</span>
-							</div>
-						</div>
-					</div>
 				</div>
 			</section>
 		</ng-container>
@@ -1512,6 +1621,13 @@
 						</div>
 					</div>
 				</div>
+			</div>
+		</div>
+
+		<div class="session-open-loading-overlay" *ngIf="isSessionPanelLoadingModalOpen" aria-modal="true" role="dialog" aria-label="Loading session images">
+			<div class="session-open-loading-modal" (click)="$event.stopPropagation()">
+				<div class="session-open-loading-spinner" aria-hidden="true"></div>
+				<p>{{ sessionPanelLoadingMessage }}</p>
 			</div>
 		</div>
 

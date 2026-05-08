@@ -66,6 +66,8 @@ type SessionImageAsset = {
   originalS3Url?: string;
   withBoxesS3Key?: string;
   withBoxesS3Url?: string;
+  original?: string | null;
+  withBoxes?: string | null;
 };
 
 type BoundingBox = {
@@ -179,6 +181,8 @@ export class UserDashboardPage {
 
   // Session image viewing state
   selectedSessionImage: SessionImageAsset | null = null;
+  isSessionPanelLoadingModalOpen = false;
+  sessionPanelLoadingMessage = 'Loading session images...';
 
   // S3 Image Loading State for session image details
   isS3ImageLoading = false;
@@ -261,6 +265,17 @@ export class UserDashboardPage {
   sessionCopyProgress = 0;
   sessionCopyStatusText = 'Initializing...';
   sessionCopyError: string | null = null;
+
+  // Session Share/Copy State (for confirmAttachmentShareCopy functionality)
+  isAttachmentCopyInProgress = false;
+  attachmentCopyProgress = 0;
+  attachmentCopyStatusText = '';
+  isAttachmentDebugDialogOpen = false;
+  selectedAttachmentForDebug: any = null;
+  attachmentDebugState: 'inactive' | 'active' | 'completed' = 'inactive';
+  receiverUserId: string | null = null;
+  newRecepientUserId: string | null = null;
+  sessionImageObjectCounter = 0;
 
   // Start Session Panel - Process Window State
   isProcessWindowOpen = false;
@@ -3237,25 +3252,85 @@ export class UserDashboardPage {
         perKeyMatches,
       });
 
-      this.selectedSessionImages = matchedImages;
+      const hydratedImages = await Promise.all(
+        matchedImages.map(async (image) => {
+          const imageIdentifier = image.id || image.filename || image.fileName || 'unknown-image';
+
+          const original = await this.checkAndFetchS3Variant(image, 'original', imageIdentifier);
+          const withBoxes = await this.checkAndFetchS3Variant(image, 'withBoxes', imageIdentifier);
+
+          return {
+            ...image,
+            original,
+            withBoxes,
+            imageUrl: original || image.imageUrl || image.originalUrl || '',
+          } as SessionImageAsset;
+        })
+      );
+
+      this.selectedSessionImages = hydratedImages;
     } catch (error) {
       console.error('[UserDashboardPage] ✕ Error searching in-memory session images:', error);
       this.selectedSessionImages = [];
     }
   }
 
+  private async checkAndFetchS3Variant(
+    image: SessionImageAsset,
+    variant: 'original' | 'withBoxes',
+    imageIdentifier: string
+  ): Promise<string | null> {
+    const key = variant === 'original'
+      ? ((image as any).originalS3Key || '').trim()
+      : ((image as any).withBoxesS3Key || '').trim();
+
+    if (!key) {
+      console.log(`[UserDashboardPage] [S3:${variant}] Skipping image ${imageIdentifier}: key is missing.`);
+      return null;
+    }
+
+    console.log(`[UserDashboardPage] [S3:${variant}] Checking image ${imageIdentifier} with key:`, key);
+
+    try {
+      await this.imageStorage.fetchSpecificImage(key);
+      console.log(`[UserDashboardPage] [S3:${variant}] Found image ${imageIdentifier} in S3.`);
+    } catch (error) {
+      console.warn(`[UserDashboardPage] [S3:${variant}] Not found, skipping image ${imageIdentifier}.`, error);
+      return null;
+    }
+
+    const fetchedDataUrl = await this.imageStorage.fetchS3ObjectAsDataUrl(key);
+    if (fetchedDataUrl) {
+      console.log(`[UserDashboardPage] [S3:${variant}] Fetched and stored image ${imageIdentifier}.`);
+      return fetchedDataUrl;
+    }
+
+    console.warn(`[UserDashboardPage] [S3:${variant}] Found key but failed to fetch image ${imageIdentifier}.`);
+    return null;
+  }
+
   /**
    * Navigate to session image view
    */
-  viewSessionImages(session: SessionImage): void {
+  async viewSessionImages(session: SessionImage): Promise<void> {
     if (!session.id) return;
+    this.isSessionPanelLoadingModalOpen = true;
+    this.sessionPanelLoadingMessage = 'Loading session images...';
     this.selectedSessionForImages = session;
-    this.selectedSessionImage = null; // Reset selected image
+    this.selectedSessionImage = null;
     this.selectedSessionImages = [];
     console.log('[UserDashboardPage] Viewing session object:', session);
-    // Fetch images from Firestore with imageKey matching
-    this.fetchSessionImagesFromFirestore(session);
-    this.setPanel('sessionImage');
+
+    try {
+      await this.fetchSessionImagesFromFirestore(session);
+      this.setPanel('sessionImage');
+    } catch (error) {
+      console.error('[UserDashboardPage] Failed while opening session image panel:', error);
+    } finally {
+      this.isSessionPanelLoadingModalOpen = false;
+      this.sessionPanelLoadingMessage = 'Loading session images...';
+      this.cdr.markForCheck();
+    }
   }
 
   /**
@@ -3301,7 +3376,20 @@ export class UserDashboardPage {
     // Reset S3 loading state
     this.s3LoadError = null;
     this.s3ImageDisplayMode = 'original';
-    this.s3LoadedImages = { original: null, withBoxes: null };
+    this.s3LoadedImages = {
+      original: image.original || null,
+      withBoxes: image.withBoxes || null,
+    };
+
+    if (this.s3LoadedImages.original || this.s3LoadedImages.withBoxes) {
+      console.log('[UserDashboardPage] Using preloaded S3 image variants from session fetch.', {
+        imageId: image.id,
+        hasOriginal: !!this.s3LoadedImages.original,
+        hasWithBoxes: !!this.s3LoadedImages.withBoxes,
+      });
+      this.cdr.markForCheck();
+      return;
+    }
     
     // Start fetching S3 images
     this.fetchSessionImageFromS3(image);
@@ -3824,6 +3912,509 @@ export class UserDashboardPage {
   goLandingPage() {
       this.router.navigateByUrl('/Home');
       console.log("Triggered GoLandingPage from Navbar");
+  }
+
+  // ====== Session Copy/Share Implementation ======
+  
+  /**
+   * Main function to copy and share a session with another user.
+   * This is adapted from chat-page.page.ts confirmAttachmentShareCopy.
+   */
+  async confirmAttachmentShareCopy(attachment: any): Promise<void> {
+    console.log('[UserDashboardPage.confirmAttachmentShareCopy] ===== SESSION COPY WORKFLOW START =====');
+
+    const selectedSession = attachment || this.selectedAttachmentForDebug;
+    if (!selectedSession) {
+      console.error('[UserDashboardPage.confirmAttachmentShareCopy] No session selected');
+      alert('No session selected');
+      return;
+    }
+
+    if (selectedSession.type !== 'session' && !selectedSession.id) {
+      console.error('[UserDashboardPage.confirmAttachmentShareCopy] Invalid session attachment:', selectedSession);
+      alert('Invalid session attachment');
+      return;
+    }
+
+    if (!this.validateSessionBelongsToCurrentUser(selectedSession)) {
+      console.error('[UserDashboardPage.confirmAttachmentShareCopy] SECURITY: session does not belong to the current user');
+      alert('Security error: Cannot share session from another user');
+      return;
+    }
+
+    const currentUserId = this.auth3.getCurrentUser()?.uid || this.currentUserId;
+    if (!currentUserId) {
+      console.error('[UserDashboardPage.confirmAttachmentShareCopy] Cannot determine current user ID');
+      alert('Error: Cannot determine current user');
+      return;
+    }
+
+    const recipientUserId = this.resolveAttachmentShareRecipient();
+    if (!recipientUserId) {
+      console.error('[UserDashboardPage.confirmAttachmentShareCopy] Cannot determine recipient user ID');
+      alert('Error: Cannot determine recipient. Please select a valid recipient first.');
+      return;
+    }
+
+    this.receiverUserId = recipientUserId;
+    this.newRecepientUserId = recipientUserId;
+
+    const service: any = this.imageStorage;
+    const newSessionId = `s-${Date.now()}`;
+    const copiedSession: any = JSON.parse(JSON.stringify(selectedSession));
+    copiedSession.id = newSessionId;
+    copiedSession.sessionId = newSessionId;
+    copiedSession.userId = recipientUserId;
+    copiedSession.created = new Date().toISOString();
+    copiedSession.imageKeys = [];
+
+    try {
+      this.isAttachmentCopyInProgress = true;
+      this.attachmentDebugState = 'active';
+      this.attachmentCopyProgress = 0;
+      this.attachmentCopyStatusText = 'Initializing session copy...';
+
+      this.updateCopyProgress(5, 'Loading session data...');
+
+      const sourceImageKeys = Array.isArray(selectedSession.imageKeys) ? selectedSession.imageKeys : [];
+      copiedSession.imageKeys = sourceImageKeys.map((key: string) => this.transformKeyForAttachmentShare(key, recipientUserId));
+      const copiedImages: any[] = [];
+      const uploadStatusByImage: Array<{
+        sourceImageKey: string;
+        copiedFilename: string;
+        originalUploadAttempted: boolean;
+        originalUploadSucceeded: boolean;
+        withBoxesUploadAttempted: boolean;
+        withBoxesUploadSucceeded: boolean;
+      }> = [];
+
+      this.updateCopyProgress(15, 'Copying session images...');
+
+      const firestoreImageObjects = new Map<string, any>();
+      const sessionImageObjectsWithFetchedS3ByKey = new Map<string, any>();
+      const sourceSessionImageObjectsFromFirestore: any[] = [];
+
+      try {
+        const fetchedImageObjects = await this.fetchSessionImageObjectsFromFirestoreByImageKeys(
+          selectedSession.id,
+          sourceImageKeys
+        );
+        sourceSessionImageObjectsFromFirestore.push(...fetchedImageObjects);
+
+        sourceSessionImageObjectsFromFirestore.forEach((imageDoc: any) => {
+          const docId = (imageDoc?.firestoreDocId || '').toString();
+          if (docId) {
+            firestoreImageObjects.set(docId, imageDoc);
+          }
+          if (imageDoc?.filename) {
+            firestoreImageObjects.set(imageDoc.filename, imageDoc);
+          }
+          if (imageDoc?.originalKey) {
+            firestoreImageObjects.set(imageDoc.originalKey, imageDoc);
+          }
+          if (imageDoc?.originalS3Key) {
+            firestoreImageObjects.set(imageDoc.originalS3Key, imageDoc);
+          }
+          if (imageDoc?.withBoxesS3Key) {
+            firestoreImageObjects.set(imageDoc.withBoxesS3Key, imageDoc);
+          }
+        });
+
+        console.log('[UserDashboardPage.confirmAttachmentShareCopy] Firestore session image objects fetched:', {
+          sessionId: selectedSession.id,
+          matchedCount: sourceSessionImageObjectsFromFirestore.length
+        });
+      } catch (firestoreError) {
+        console.warn('[UserDashboardPage.confirmAttachmentShareCopy] Unable to load session images from Firestore, falling back to local cache only:', firestoreError);
+      }
+
+      for (let i = 0; i < sourceImageKeys.length; i++) {
+        const imageKey = sourceImageKeys[i];
+        const fetchedImageFromSessionObjects = sessionImageObjectsWithFetchedS3ByKey.get(imageKey) || null;
+        const cachedImage = this.getStoredImageForAttachment(imageKey);
+        const originalImage = fetchedImageFromSessionObjects
+          || cachedImage
+          || firestoreImageObjects.get(imageKey)
+          || firestoreImageObjects.get(cachedImage?.filename || '')
+          || null;
+
+        if (!originalImage) {
+          console.warn('[UserDashboardPage.confirmAttachmentShareCopy] Image not found for key:', imageKey);
+          continue;
+        }
+
+        this.updateCopyProgress(
+          15 + ((i / Math.max(sourceImageKeys.length, 1)) * 45),
+          `Copying image ${i + 1}/${sourceImageKeys.length}...`
+        );
+
+        const copiedImage = await this.copySessionImageForRecipient(originalImage, imageKey, recipientUserId, newSessionId);
+        if (!copiedImage) {
+          console.warn('[UserDashboardPage.confirmAttachmentShareCopy] Skipping image because no usable image data was found:', imageKey);
+          continue;
+        }
+
+        copiedImages.push(copiedImage);
+        uploadStatusByImage.push({
+          sourceImageKey: imageKey,
+          copiedFilename: copiedImage.filename,
+          originalUploadAttempted: !!copiedImage.originalUploadAttempted,
+          originalUploadSucceeded: !!copiedImage.originalUploadSucceeded,
+          withBoxesUploadAttempted: !!copiedImage.withBoxesUploadAttempted,
+          withBoxesUploadSucceeded: !!copiedImage.withBoxesUploadSucceeded
+        });
+
+        const transformedOriginalKey = this.transformKeyForAttachmentShare(imageKey, recipientUserId);
+        const existingKeyIndex = copiedSession.imageKeys.findIndex((key: string) => key === transformedOriginalKey);
+        if (existingKeyIndex >= 0) {
+          copiedSession.imageKeys[existingKeyIndex] = copiedImage.filename;
+        } else {
+          copiedSession.imageKeys.push(copiedImage.filename);
+        }
+
+        if (typeof service.addImage === 'function') {
+          await service.addImage(copiedImage);
+        }
+      }
+
+      copiedSession.totalBoundingBoxes = copiedSession.totalBoundingBoxes ?? selectedSession.totalBoundingBoxes ?? 0;
+
+      if (typeof service.addSessionIfNotExists === 'function') {
+        service.addSessionIfNotExists(copiedSession);
+      }
+
+      this.updateCopyProgress(70, 'Uploading copied session to Firestore...');
+
+      await service.saveSessionWithImagesToFirestore(copiedSession.id, recipientUserId);
+
+      this.updateCopyProgress(100, 'Session copy completed');
+
+      console.log('[UserDashboardPage.confirmAttachmentShareCopy] ===== SESSION COPY WORKFLOW COMPLETE =====');
+      console.log('[UserDashboardPage.confirmAttachmentShareCopy] Original session:', selectedSession);
+      console.log('[UserDashboardPage.confirmAttachmentShareCopy] Copied session:', copiedSession);
+      console.log('[UserDashboardPage.confirmAttachmentShareCopy] Copied images:', copiedImages);
+
+      this.isAttachmentCopyInProgress = false;
+      this.attachmentDebugState = 'completed';
+      this.selectedAttachmentForDebug = copiedSession;
+      
+      alert('Session copied successfully!');
+    } catch (error) {
+      console.error('[UserDashboardPage.confirmAttachmentShareCopy] Failed to copy session:', error);
+      this.isAttachmentCopyInProgress = false;
+      this.attachmentCopyProgress = 0;
+      this.attachmentCopyStatusText = '';
+      this.attachmentDebugState = 'inactive';
+      alert('Error sharing session. Check console for details.');
+      return;
+    }
+  }
+
+  private transformKeyForAttachmentShare(value: string, recipientUserId: string): string {
+    if (!value || !recipientUserId) {
+      return value;
+    }
+
+    const regex = /(userID:).*?(?=sessionId:)/;
+    if (regex.test(value)) {
+      return value.replace(regex, `$1${recipientUserId}`);
+    }
+
+    const transformedByPageMethod = this.transformImageFilenameUserId(value, recipientUserId);
+    if (transformedByPageMethod && transformedByPageMethod !== value) {
+      return transformedByPageMethod;
+    }
+
+    return value;
+  }
+
+  private changeUserIdPrefixUntilSessionId(filename: string, recipientUserId: string): string {
+    if (!filename || !recipientUserId) {
+      return filename;
+    }
+
+    if (!filename.startsWith('userID:')) {
+      return filename;
+    }
+
+    const regex = /(userID:).*?(?=sessionId:)/;
+    if (regex.test(filename)) {
+      return filename.replace(regex, `$1${recipientUserId}`);
+    }
+
+    return filename;
+  }
+
+  private async copySessionImageForRecipient(
+    originalImage: any,
+    imageKey: string,
+    recipientUserId: string,
+    newSessionId: string
+  ): Promise<any | null> {
+    const service: any = this.imageStorage;
+    const effectiveRecipientUserId = (this.newRecepientUserId || recipientUserId || '').toString().trim();
+
+    if (!effectiveRecipientUserId) {
+      console.error('[UserDashboardPage.copySessionImageForRecipient] Missing recipient user ID for key:', imageKey);
+      return null;
+    }
+
+    const originalDataUrl = originalImage?.original || (originalImage?.originalS3Key ? await service.fetchS3ObjectAsDataUrl(originalImage.originalS3Key) : null);
+    const withBoxesDataUrl = originalImage?.withBoxes || (originalImage?.withBoxesS3Key ? await service.fetchS3ObjectAsDataUrl(originalImage.withBoxesS3Key) : null);
+
+    if (!originalDataUrl && !withBoxesDataUrl) {
+      return null;
+    }
+
+    const sourceFilename = originalImage?.filename || imageKey;
+    const transformedFilename = this.transformKeyForAttachmentShare(sourceFilename, effectiveRecipientUserId);
+    const transformedOriginalS3Key = originalImage?.originalS3Key
+      ? this.transformKeyForAttachmentShare(originalImage.originalS3Key, effectiveRecipientUserId)
+      : transformedFilename;
+    const transformedWithBoxesFilename = originalImage?.withBoxesS3Key
+      ? this.transformKeyForAttachmentShare(originalImage.withBoxesS3Key, effectiveRecipientUserId)
+      : (service.buildWithBoxesFilename ? service.buildWithBoxesFilename(transformedFilename) : transformedFilename);
+    const transformedStoragePath = originalImage?.storagePath
+      ? this.transformKeyForAttachmentShare(originalImage.storagePath, effectiveRecipientUserId)
+      : transformedOriginalS3Key;
+    const transformedWithBoxesStoragePath = originalImage?.withBoxesStoragePath
+      ? this.transformKeyForAttachmentShare(originalImage.withBoxesStoragePath, effectiveRecipientUserId)
+      : transformedWithBoxesFilename;
+
+    const copiedImage: any = {
+      ...originalImage,
+      original: originalDataUrl || originalImage?.original || '',
+      withBoxes: withBoxesDataUrl || originalImage?.withBoxes || '',
+      filename: transformedFilename,
+      userId: effectiveRecipientUserId,
+      sessionId: newSessionId,
+      originalKey: imageKey,
+      fileImageName: this.transformKeyForAttachmentShare(
+        originalImage?.fileImageName || sourceFilename || imageKey,
+        effectiveRecipientUserId
+      ),
+      originalS3Key: transformedOriginalS3Key,
+      originalS3Url: null,
+      withBoxesS3Key: transformedWithBoxesFilename,
+      withBoxesS3Url: null,
+      storagePath: transformedStoragePath,
+      storageUrl: null,
+      withBoxesStoragePath: transformedWithBoxesStoragePath,
+      withBoxesStorageUrl: null,
+      originalUploadAttempted: !!originalDataUrl,
+      originalUploadSucceeded: false,
+      withBoxesUploadAttempted: !!withBoxesDataUrl,
+      withBoxesUploadSucceeded: false
+    };
+
+    if (originalDataUrl) {
+      const originalUpload = await service.uploadSessionImageOriginal(originalDataUrl, newSessionId, transformedOriginalS3Key || transformedFilename);
+      if (originalUpload) {
+        copiedImage.originalS3Key = originalUpload.s3Key;
+        copiedImage.originalS3Url = originalUpload.url;
+        copiedImage.storagePath = originalUpload.s3Key;
+        copiedImage.storageUrl = originalUpload.url;
+        copiedImage.originalUploadSucceeded = true;
+      }
+    }
+
+    if (withBoxesDataUrl) {
+      const withBoxesUpload = await service.uploadSessionImageWithBoxes(withBoxesDataUrl, newSessionId, transformedWithBoxesFilename);
+      if (withBoxesUpload) {
+        copiedImage.withBoxesS3Key = withBoxesUpload.s3Key;
+        copiedImage.withBoxesS3Url = withBoxesUpload.url;
+        copiedImage.withBoxesStoragePath = withBoxesUpload.s3Key;
+        copiedImage.withBoxesStorageUrl = withBoxesUpload.url;
+        copiedImage.withBoxesUploadSucceeded = true;
+      }
+    }
+
+    return copiedImage;
+  }
+
+  private async fetchSessionImageObjectsFromFirestoreByImageKeys(
+    sessionId: string,
+    imageKeys: string[]
+  ): Promise<any[]> {
+    if (!sessionId || !Array.isArray(imageKeys) || imageKeys.length === 0) {
+      return [];
+    }
+
+    const sourceKeys = new Set(imageKeys.filter((key) => typeof key === 'string' && key.trim().length > 0));
+    if (sourceKeys.size === 0) {
+      return [];
+    }
+
+    const matchedSessionImageObjects: any[] = [];
+
+    try {
+      const imagesRef = collection(this.firestore, 'images');
+      const imageQuery = query(imagesRef, where('sessionId', '==', sessionId));
+      const querySnapshot = await getDocs(imageQuery);
+
+      querySnapshot.forEach((docSnap) => {
+        const imageDoc: any = {
+          firestoreDocId: docSnap.id,
+          ...docSnap.data()
+        };
+
+        const candidates = [
+          docSnap.id,
+          imageDoc?.filename,
+          imageDoc?.originalKey,
+          imageDoc?.originalS3Key,
+          imageDoc?.withBoxesS3Key
+        ].filter((candidate) => typeof candidate === 'string' && candidate.trim().length > 0);
+
+        const isRelatedToSessionKey = candidates.some((candidate) => sourceKeys.has(candidate));
+        if (isRelatedToSessionKey) {
+          matchedSessionImageObjects.push(imageDoc);
+        }
+      });
+
+      console.log('[UserDashboardPage] Firestore session image objects fetched:', {
+        sessionId,
+        requestedImageKeys: Array.from(sourceKeys),
+        matchedCount: matchedSessionImageObjects.length
+      });
+    } catch (error) {
+      console.warn('[UserDashboardPage] Failed to fetch session image objects from Firestore:', error);
+    }
+
+    return matchedSessionImageObjects;
+  }
+
+  private getStoredImageForAttachment(imageKey: string): any | null {
+    if (!imageKey) {
+      return null;
+    }
+
+    const service: any = this.imageStorage;
+
+    if (typeof service.getAllImages === 'function') {
+      const storedImages = service.getAllImages() || [];
+      return storedImages.find((img: any) => {
+        return img?.filename === imageKey
+          || img?.original === imageKey
+          || img?.withBoxes === imageKey
+          || img?.originalKey === imageKey
+          || img?.originalS3Key === imageKey
+          || img?.withBoxesS3Key === imageKey;
+      }) || null;
+    }
+
+    return null;
+  }
+
+  private transformImageFilenameUserId(filename: string, newUserId: string): string {
+    try {
+      const match = filename.match(/^userID:(.+?)sessionId:/);
+      
+      if (match) {
+        const oldUserId = match[1];
+        const restIndex = filename.indexOf('sessionId:');
+        const rest = filename.substring(restIndex);
+        const newFilename = `userID:${newUserId}${rest}`;
+        
+        console.log(`[UserDashboardPage] Filename transform successful:`);
+        console.log(`  Original:    ${filename}`);
+        console.log(`  Transformed: ${newFilename}`);
+        
+        return newFilename;
+      } else {
+        console.warn('[UserDashboardPage] Filename pattern not recognized for transformation');
+        return filename;
+      }
+    } catch (e) {
+      console.error('[UserDashboardPage] Error transforming filename:', e);
+      return filename;
+    }
+  }
+
+  private resolveAttachmentShareRecipient(): string | null {
+    if (this.newRecepientUserId) {
+      return this.newRecepientUserId;
+    }
+
+    if (this.receiverUserId) {
+      if (!this.newRecepientUserId) {
+        this.extractOriginalUserIdFromReceiverUserId();
+      }
+      return this.receiverUserId;
+    }
+
+    return null;
+  }
+
+  private extractOriginalUserIdFromReceiverUserId(): void {
+    if (!this.receiverUserId || typeof this.receiverUserId !== 'string') {
+      console.warn('[UserDashboardPage.extractOriginalUserIdFromReceiverUserId] receiverUserId is not valid:', this.receiverUserId);
+      return;
+    }
+
+    const rawReceiver = String(this.receiverUserId).trim();
+    const currentUid = (this.auth3.getCurrentUser()?.uid || this.currentUserId || '').trim();
+    let extractedRecipient: string | null = null;
+
+    if (!rawReceiver.includes('_')) {
+      extractedRecipient = rawReceiver;
+    } else {
+      const directParts = rawReceiver.split('_').map((p) => p.trim()).filter(Boolean);
+      if (currentUid) {
+        const other = directParts.find((p) => p !== currentUid);
+        if (other) extractedRecipient = other;
+      }
+
+      if (!extractedRecipient && currentUid) {
+        const currentPrefix = `${currentUid}_`;
+        const currentSuffix = `_${currentUid}`;
+        if (rawReceiver.startsWith(currentPrefix)) {
+          extractedRecipient = rawReceiver.slice(currentPrefix.length).trim();
+        } else if (rawReceiver.endsWith(currentSuffix)) {
+          extractedRecipient = rawReceiver.slice(0, rawReceiver.length - currentSuffix.length).trim();
+        }
+      }
+
+      if (!extractedRecipient && directParts.length > 0) {
+        extractedRecipient = directParts[0];
+      }
+    }
+
+    if (!extractedRecipient) {
+      console.warn('[UserDashboardPage.extractOriginalUserIdFromReceiverUserId] Could not extract original user ID');
+      return;
+    }
+
+    this.newRecepientUserId = extractedRecipient;
+    this.receiverUserId = extractedRecipient;
+
+    console.log('[UserDashboardPage.extractOriginalUserIdFromReceiverUserId] Extracted recipient user ID:', {
+      rawReceiverUserId: rawReceiver,
+      newRecepientUserId: this.newRecepientUserId
+    });
+  }
+
+  private validateSessionBelongsToCurrentUser(session: any): boolean {
+    const currentUserId = this.auth3.getCurrentUser()?.uid || this.currentUserId;
+    const sessionUserId = session?.userId;
+
+    if (!currentUserId || !sessionUserId) {
+      console.warn('[UserDashboardPage.validateSessionBelongsToCurrentUser] Cannot validate - missing current or session userId');
+      return false;
+    }
+
+    if (currentUserId !== sessionUserId) {
+      console.error('[UserDashboardPage.validateSessionBelongsToCurrentUser] SECURITY: Session belongs to different user!');
+      return false;
+    }
+
+    return true;
+  }
+
+  private updateCopyProgress(percent: number, status: string): void {
+    this.attachmentCopyProgress = Math.min(percent, 100);
+    this.attachmentCopyStatusText = status;
+    console.log(`[UserDashboardPage.copyProgress] ${percent}% - ${status}`);
   }
 
 }

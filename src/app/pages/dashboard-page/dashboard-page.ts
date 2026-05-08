@@ -66,6 +66,8 @@ type SessionImageAsset = {
   withBoxesStorageUrl?: string;
   withBoxesS3Url?: string;
   withBoxesS3Key?: string;
+  original?: string | null;
+  withBoxes?: string | null;
 };
 
 type UserOfficeLocationMarkerPayload = {
@@ -112,6 +114,9 @@ export class DashboardPage implements OnInit, OnDestroy {
   selectedSessionForImages: SessionImage | null = null;
   selectedSessionImage: SessionImageAsset | null = null;
   selectedSessionImages: SessionImageAsset[] = [];
+  sessionImageDisplayMode: 'original' | 'withBoxes' = 'original';
+  isSessionPanelLoadingModalOpen = false;
+  sessionPanelLoadingMessage = 'Loading session images...';
   selectedPendingAccount: PendingAccount | null = null;
   selectedAccountProfile: UserProfile | null = null;
   selectedAccountProfileUserId: string | null = null;
@@ -1802,10 +1807,51 @@ export class DashboardPage implements OnInit, OnDestroy {
         // Close the modal and clear selection
         this.closePendingProfileModal();
         alert('✅ Pending account finalized and user registered successfully!');
-      } catch (err) {
+      } catch (err: any) {
         console.error('[DashboardPage] ❌ ERROR during finalization:', err);
-        console.error('[DashboardPage]    Error details:', err instanceof Error ? err.message : String(err));
-        alert(`❌ Error finalizing account: ${err instanceof Error ? err.message : 'Unknown error'}`);
+        const errMsg = err instanceof Error ? err.message : String(err);
+        console.error('[DashboardPage]    Error details:', errMsg);
+
+        // If the email is already in use, remove the pendingAccounts document
+        // that corresponds to the selected pending account (the triggering row).
+        try {
+          const lower = (errMsg || '').toLowerCase();
+          if (lower.includes('already in use') || lower.includes('email-already-in-use')) {
+            console.log('[DashboardPage] ⚠️ Registration failed - email already in use. Removing pendingAccounts document:', pendingAccountId);
+            try {
+              await deleteDoc(doc(this.firestore, 'pendingAccounts', pendingAccountId));
+              console.log('[DashboardPage] ✅ Deleted pendingAccounts document due to email-in-use:', pendingAccountId);
+            } catch (delErr) {
+              console.error('[DashboardPage] ❌ Failed to delete pendingAccounts doc after email-in-use error:', delErr);
+            }
+
+            // Also attempt to delete any pending office location markers linked to this pending account
+            try {
+              if (snapshot && snapshot.size > 0) {
+                for (const docSnap of snapshot.docs) {
+                  try {
+                    await deleteDoc(doc(this.firestore, 'pendingUserOfficeLocationMarker', docSnap.id));
+                    console.log('[DashboardPage] ✅ Deleted pending marker due to email-in-use:', docSnap.id);
+                  } catch (markerDelErr) {
+                    console.error('[DashboardPage] ❌ Failed to delete pending marker:', docSnap.id, markerDelErr);
+                  }
+                }
+              }
+            } catch (markerErr) {
+              console.error('[DashboardPage] ❌ Error while attempting to delete pending markers after email-in-use:', markerErr);
+            }
+
+            // Close modal and clear selection so the UI reflects the removal
+            this.closePendingProfileModal();
+            alert('❌ The email address is already in use. The pending account entry and its associated pending markers have been removed.');
+            return;
+          }
+        } catch (guardErr) {
+          console.error('[DashboardPage] ❌ Error handling specific error case:', guardErr);
+        }
+
+        // Generic error fallback
+        alert(`❌ Error finalizing account: ${errMsg || 'Unknown error'}`);
       } finally {
         this.isFinalizingPendingAccount = false;
       }
@@ -1863,11 +1909,61 @@ export class DashboardPage implements OnInit, OnDestroy {
         perKeyMatches,
       });
 
-      this.selectedSessionImages = matchedImages;
+      const hydratedImages = await Promise.all(
+        matchedImages.map(async (image) => {
+          const imageIdentifier = image.id || image.filename || image.fileName || 'unknown-image';
+
+          const original = await this.checkAndFetchS3Variant(image, 'original', imageIdentifier);
+          const withBoxes = await this.checkAndFetchS3Variant(image, 'withBoxes', imageIdentifier);
+
+          return {
+            ...image,
+            original,
+            withBoxes,
+            imageUrl: original || image.imageUrl || image.originalUrl || '',
+          } as SessionImageAsset;
+        })
+      );
+
+      this.selectedSessionImages = hydratedImages;
     } catch (error) {
       console.error('[DashboardPage] ❌ Error searching in-memory session images:', error);
       this.selectedSessionImages = [];
     }
+  }
+
+  private async checkAndFetchS3Variant(
+    image: SessionImageAsset,
+    variant: 'original' | 'withBoxes',
+    imageIdentifier: string
+  ): Promise<string | null> {
+    const key = variant === 'original'
+      ? (image.originalS3Key || '').trim()
+      : (image.withBoxesS3Key || '').trim();
+
+    if (!key) {
+      console.log(`[DashboardPage] [S3:${variant}] Skipping image ${imageIdentifier}: key is missing.`);
+      return null;
+    }
+
+    console.log(`[DashboardPage] [S3:${variant}] Checking image ${imageIdentifier} with key:`, key);
+
+    try {
+      await this.imageStorage.fetchSpecificImage(key);
+      console.log(`[DashboardPage] [S3:${variant}] Found image ${imageIdentifier} in S3.`);
+    } catch (error) {
+      console.warn(`[DashboardPage] [S3:${variant}] Not found, skipping image ${imageIdentifier}.`, error);
+      return null;
+    }
+
+    const fetchedDataUrl = await this.imageStorage.fetchS3ObjectAsDataUrl(key);
+    if (fetchedDataUrl) {
+      console.log(`[DashboardPage] [S3:${variant}] Fetched and stored image ${imageIdentifier}.`);
+      return fetchedDataUrl;
+    }
+
+    console.warn(`[DashboardPage] [S3:${variant}] Found key but failed to fetch image ${imageIdentifier}.`);
+    return null;
   }
 
   getSelectedSessionImagesByImageKeys(images: SessionImageAsset[]): SessionImageAsset[] {
@@ -1889,29 +1985,71 @@ export class DashboardPage implements OnInit, OnDestroy {
   clearSelectedSessionForImages(): void {
     this.selectedSessionForImages = null;
     this.selectedSessionImage = null;
+    this.sessionImageDisplayMode = 'original';
     this.closeSessionCardMenu();
   }
 
-  viewSessionImages(session: SessionImage): void {
+  async viewSessionImages(session: SessionImage): Promise<void> {
+    this.isSessionPanelLoadingModalOpen = true;
+    this.sessionPanelLoadingMessage = 'Loading session images...';
     this.selectedSessionForImages = session;
     this.selectedSessionImage = null;
+    this.sessionImageDisplayMode = 'original';
     this.selectedSessionImages = [];
     this.closeSessionCardMenu();
     console.log('[DashboardPage] Selected session object:', session);
-    // Fetch images from Firestore with imageKey matching
-    this.fetchSessionImagesFromFirestore(session);
-    this.setPanel('sessionImage');
+
+    try {
+      await this.fetchSessionImagesFromFirestore(session);
+      this.setPanel('sessionImage');
+    } catch (error) {
+      console.error('[DashboardPage] Failed while opening session image panel:', error);
+    } finally {
+      this.isSessionPanelLoadingModalOpen = false;
+      this.sessionPanelLoadingMessage = 'Loading session images...';
+      this.cdr.markForCheck();
+    }
   }
 
   selectSessionImageForMetadata(image: SessionImageAsset): void {
     this.selectedSessionImage = image;
+    this.sessionImageDisplayMode = 'original';
     console.log('[DashboardPage] Selected image for metadata:', image);
   }
 
   backToSessions(): void {
     this.selectedSessionImage = null;
     this.selectedSessionForImages = null;
+    this.sessionImageDisplayMode = 'original';
     this.setPanel('sessions');
+  }
+
+  setSessionImageDisplayMode(mode: 'original' | 'withBoxes'): void {
+    if (mode === 'withBoxes' && !this.hasWithBoxesImageForActiveSelection()) {
+      return;
+    }
+    this.sessionImageDisplayMode = mode;
+  }
+
+  getSessionImageDisplayModeLabel(): string {
+    return this.sessionImageDisplayMode === 'original' ? 'Original' : 'With Boxes';
+  }
+
+  getSessionImageDisplayUrl(image: SessionImageAsset | null | undefined): string | null {
+    if (!image) {
+      return null;
+    }
+
+    if (this.sessionImageDisplayMode === 'withBoxes') {
+      return image.withBoxes || image.original || image.imageUrl || image.originalUrl || null;
+    }
+
+    return image.original || image.imageUrl || image.originalUrl || image.withBoxes || null;
+  }
+
+  hasWithBoxesImageForActiveSelection(): boolean {
+    const image = this.selectedSessionImage || this.selectedSessionImages[0];
+    return !!image?.withBoxes;
   }
 
   getImageUrl(image: SessionImageAsset) {

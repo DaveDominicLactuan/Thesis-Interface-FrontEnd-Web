@@ -1243,6 +1243,112 @@ async deleteFile(key: string): Promise<{ success: boolean }> {
     console.error(`🌐 S3 Service [ERROR]: AWS rejected deletion of ${key}`, error);
     return { success: false };
   }
-}
+  }
+
+  /**
+   * Persist a single session and its images to Firestore using filename as image doc ID
+   * Adapted from mobile project's image-storage.service.ts
+   */
+  async saveSessionWithImagesToFirestore(sessionId: string, receiverId?: string): Promise<void> {
+    const session = this.sessions.find(s => s.id === sessionId);
+    if (!session) {
+      console.warn('[ImageStorage] saveSessionWithImagesToFirestore: session not found', sessionId);
+      return;
+    }
+
+    const imagesForSession: StoredImage[] = [];
+    for (const key of session.imageKeys || []) {
+      const img = this.images.get(key) || Array.from(this.images.values()).find(i => 
+        i.filename === key || i.original === key || (i.withBoxes && i.withBoxes === key)
+      );
+      if (img && img.filename) imagesForSession.push(img);
+    }
+
+    try {
+      const currentUid = this.auth.currentUser?.uid;
+      console.log('[ImageStorage] currentUserId for saveSessionWithImagesToFirestore', currentUid);
+      if (!currentUid) {
+        console.warn('[ImageStorage] No authenticated user; skipping Firestore write');
+        return;
+      }
+      
+      // CRITICAL: Ensure the payload always has a concrete owner/user value.
+      const targetUserId = receiverId || currentUid;
+      const createdBy = currentUid;
+
+      session.userId = targetUserId;
+
+      console.log('[ImageStorage] Saving session to Firestore', {
+        sessionId: session.id,
+        sessionName: session.name,
+        imageCount: imagesForSession.length,
+        userId: currentUid
+      });
+      
+      const sessionsCollection = collection(this.firestore, this.FIRESTORE_SESSIONS_COLLECTION);
+      const imagesCollection = collection(this.firestore, this.FIRESTORE_IMAGES_COLLECTION);
+
+      const batch = writeBatch(this.firestore);
+      const sessionRef = doc(sessionsCollection, session.id);
+      const sessionWritePayload = {
+        id: session.id,
+        name: session.name,
+        imageKeys: session.imageKeys || [],
+        created: session.created,
+        totalBoundingBoxes: session.totalBoundingBoxes || 0,
+        userId: targetUserId,
+        createdBy,
+        sessionId: sessionId
+      };
+
+      const sessionDocumentPath = `${this.FIRESTORE_SESSIONS_COLLECTION}/${session.id}`;
+      console.group('[ImageStorage] Session write preview');
+      console.log('Target session document path:', sessionDocumentPath);
+      console.log('Session payload:', sessionWritePayload);
+      console.log('Image documents target collection:', this.FIRESTORE_IMAGES_COLLECTION);
+      console.log('Image document IDs queued:', imagesForSession.map(image => image.filename));
+      console.groupEnd();
+
+      batch.set(sessionRef, sessionWritePayload);
+
+      for (const image of imagesForSession) {
+        // CRITICAL: Ensure userId is always concrete and share writes include a creator marker.
+        image.userId = targetUserId;
+        
+        const imageRef = doc(imagesCollection, image.filename);
+        batch.set(imageRef, {
+          timestamp: image.timestamp,
+          filename: image.filename,
+          userId: targetUserId,
+          createdBy,
+          sessionId: session.id,
+          hasPrediction: image.hasPrediction || false,
+          statusMessage: image.statusMessage || '',
+          detectionMessage: image.detectionMessage || '',
+          prediction: image.prediction || null,
+          boxes: image.boxes || [],
+          // S3 references for original image
+          originalS3Key: image.storagePath || null,
+          originalS3Url: image.storageUrl || null,
+          storagePath: image.storagePath || null,
+          storageUrl: image.storageUrl || null,
+          // S3 references for withBoxes image
+          withBoxesS3Key: image.withBoxesStoragePath || null,
+          withBoxesS3Url: image.withBoxesStorageUrl || null,
+          withBoxesStoragePath: image.withBoxesStoragePath || null,
+          withBoxesStorageUrl: image.withBoxesStorageUrl || null
+        });
+      }
+
+      await batch.commit();
+      console.log(`✅ Session and images saved to Firestore: ${session.id}`);
+    } catch (error) {
+      console.error('[ImageStorage] Error saving session/images to Firestore:', error);
+      throw error;
+    }
+  }
+
+  private readonly FIRESTORE_SESSIONS_COLLECTION = 'sessionsImages';
+  private readonly FIRESTORE_IMAGES_COLLECTION = 'images';
 
 }
