@@ -68,6 +68,11 @@ type SessionImageAsset = {
   withBoxesS3Url?: string;
   original?: string | null;
   withBoxes?: string | null;
+  prediction?: { type?: string; shape?: string; severity?: string } | null;
+  correctedPrediction?: { type?: string; shape?: string; severity?: string } | null;
+  rawPrediction?: { type?: string; shape?: string; severity?: string } | null;
+  notes?: string;
+  engineerCheckedSession?: boolean;
 };
 
 type BoundingBox = {
@@ -190,6 +195,16 @@ export class UserDashboardPage {
   s3ImageDisplayMode: 'original' | 'withBoxes' = 'original';
   s3LoadedImages: { original: string | null; withBoxes: string | null } = { original: null, withBoxes: null };
   s3LoadError: string | null = null;
+  inspectionDropdownType = 'Horizontal';
+  inspectionDropdownShape = 'Straight';
+  inspectionDropdownSeverity = 'Minor';
+  inspectionNotesExpanded = false;
+  inspectionNotesText = '';
+  readonly inspectionNotesMaxLength = 500;
+  inspectionEngineerLookedSession = false;
+  readonly inspectionTypeOptions = ['Horizontal', 'Vertical', 'Diagonal', 'Network'];
+  readonly inspectionShapeOptions = ['Straight', 'Curved', 'Jagged'];
+  readonly inspectionSeverityOptions = ['Minor', 'Moderate', 'Severe'];
 
   // Session Image Collection State (for sessionImage panel)
   sessionImageCollection: Array<{
@@ -916,11 +931,19 @@ export class UserDashboardPage {
   async loadUserProfileFromSession(): Promise<void> {
     try {
       const profileData = sessionStorage.getItem('userProfile');
-      const userId = sessionStorage.getItem('userId');
+      const userId = sessionStorage.getItem('userId') || localStorage.getItem('userId');
       
-      if (profileData && userId) {
+      if (profileData) {
         this.userProfile = JSON.parse(profileData);
-        this.currentUserId = userId;
+        const profileUserId = this.userProfile?.userID || this.userProfile?.userId || null;
+        const authUserId = this.auth3.getCurrentUser()?.uid || null;
+        this.currentUserId = userId || profileUserId || authUserId;
+
+        if (this.currentUserId) {
+          sessionStorage.setItem('userId', this.currentUserId);
+          localStorage.setItem('userId', this.currentUserId);
+        }
+
         console.log('[UserDashboardPage] User profile loaded from session storage:', {
           userProfile: this.userProfile,
           userId: this.currentUserId
@@ -939,7 +962,15 @@ export class UserDashboardPage {
    */
   saveUserProfileToSession(profile: any): void {
     try {
+      const profileUserId = profile?.userID || profile?.userId || null;
+      const authUserId = this.auth3.getCurrentUser()?.uid || null;
+      const resolvedUserId = profileUserId || authUserId;
+
       sessionStorage.setItem('userProfile', JSON.stringify(profile));
+      if (resolvedUserId) {
+        sessionStorage.setItem('userId', resolvedUserId);
+        localStorage.setItem('userId', resolvedUserId);
+      }
       console.log('[UserDashboardPage] User profile saved to session storage:', profile);
     } catch (e) {
       console.warn('[UserDashboardPage] Failed to save user profile to session storage:', e);
@@ -3323,6 +3354,9 @@ export class UserDashboardPage {
 
     try {
       await this.fetchSessionImagesFromFirestore(session);
+      if (this.selectedSessionImages.length > 0) {
+        this.selectSessionImageForMetadata(this.selectedSessionImages[0]);
+      }
       this.setPanel('sessionImage');
     } catch (error) {
       console.error('[UserDashboardPage] Failed while opening session image panel:', error);
@@ -3371,6 +3405,7 @@ export class UserDashboardPage {
    */
   selectSessionImageForMetadata(image: SessionImageAsset): void {
     this.selectedSessionImage = image;
+    this.hydrateInspectionFormFromImage(image);
     console.log('[UserDashboardPage] Selected image for metadata:', image);
     
     // Reset S3 loading state
@@ -3538,7 +3573,88 @@ export class UserDashboardPage {
   backToSessions(): void {
     this.selectedSessionImage = null;
     this.selectedSessionForImages = null;
+    this.inspectionNotesExpanded = false;
+    this.inspectionNotesText = '';
+    this.s3ImageDisplayMode = 'original';
     this.setPanel('sessions');
+  }
+
+  onInspectionGalleryToggleChange(checked: boolean): void {
+    if (checked && !this.canToggleS3Images()) {
+      return;
+    }
+    this.s3ImageDisplayMode = checked ? 'withBoxes' : 'original';
+  }
+
+  getInspectionGalleryImageUrl(image: SessionImageAsset): string | null {
+    if (this.s3ImageDisplayMode === 'withBoxes') {
+      return image.withBoxes || image.original || image.imageUrl || image.originalUrl || null;
+    }
+    return image.original || image.imageUrl || image.originalUrl || image.withBoxes || null;
+  }
+
+  getInspectionSelectedImageTitle(): string {
+    const fileName = this.selectedSessionImage ? this.getImageFileName(this.selectedSessionImage) : '';
+    return this.getShortInspectionImageTitle(fileName);
+  }
+
+  onInspectionMetadataChange(): void {
+    if (!this.selectedSessionImage) {
+      return;
+    }
+
+    this.selectedSessionImage.correctedPrediction = {
+      type: this.inspectionDropdownType,
+      shape: this.inspectionDropdownShape,
+      severity: this.inspectionDropdownSeverity,
+    };
+    this.selectedSessionImage.notes = this.inspectionNotesText;
+    this.selectedSessionImage.engineerCheckedSession = this.inspectionEngineerLookedSession;
+  }
+
+  private hydrateInspectionFormFromImage(image: SessionImageAsset): void {
+    const prediction = image.correctedPrediction || image.prediction || image.rawPrediction || null;
+
+    this.inspectionDropdownType = this.getInspectionOptionValue(
+      prediction?.type,
+      this.inspectionTypeOptions,
+      this.inspectionTypeOptions[0]
+    );
+    this.inspectionDropdownShape = this.getInspectionOptionValue(
+      prediction?.shape,
+      this.inspectionShapeOptions,
+      this.inspectionShapeOptions[0]
+    );
+    this.inspectionDropdownSeverity = this.getInspectionOptionValue(
+      prediction?.severity,
+      this.inspectionSeverityOptions,
+      this.inspectionSeverityOptions[0]
+    );
+    this.inspectionNotesText = image.notes || '';
+    this.inspectionEngineerLookedSession = !!image.engineerCheckedSession;
+  }
+
+  private getInspectionOptionValue(value: string | undefined, options: string[], fallback: string): string {
+    if (!value) {
+      return fallback;
+    }
+
+    const normalizedValue = value.trim().toLowerCase();
+    const matchedOption = options.find((option) => option.toLowerCase() === normalizedValue);
+    return matchedOption || fallback;
+  }
+
+  private getShortInspectionImageTitle(fullTitle: string): string {
+    if (!fullTitle) {
+      return 'No image selected';
+    }
+
+    return fullTitle
+      .replace(/userID:[^\s]+/gi, '')
+      .replace(/sessionId:[^\s]+/gi, '')
+      .replace(/img\d+/gi, '')
+      .replace(/^[_\-\s]+/, '')
+      .trim() || fullTitle;
   }
 
   // Back button action - returns to sessions panel

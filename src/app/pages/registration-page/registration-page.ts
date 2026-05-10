@@ -139,9 +139,21 @@ export class RegistrationPage {
     try {
       if (this.selectedRole === 'engineer') {
         // Engineer flow: Create pending account
-        await this.auth3.createPendingEngineerAccount({
+        const pendingAccountId = await this.auth3.createPendingEngineerAccount({
           email: registrationPayload.email,
           password: this.password,
+          firstName: registrationPayload.firstName,
+          lastName: registrationPayload.lastName,
+          engineerId: registrationPayload.engineerId,
+          phoneNumber: registrationPayload.phoneNumber,
+          officeAddress: registrationPayload.officeAddress,
+          latitude: registrationPayload.officeLocation.latitude,
+          longitude: registrationPayload.officeLocation.longitude,
+          accountType: registrationPayload.accountType,
+        });
+
+        await this.auth3.savePendingOfficeLocation(pendingAccountId, {
+          email: registrationPayload.email,
           firstName: registrationPayload.firstName,
           lastName: registrationPayload.lastName,
           engineerId: registrationPayload.engineerId,
@@ -162,24 +174,18 @@ export class RegistrationPage {
           registrationPayload.firstName,
           registrationPayload.lastName,
           registrationPayload.engineerId,
-          registrationPayload.accountType
+          registrationPayload.accountType,
+          {
+            email: registrationPayload.email,
+            firstName: registrationPayload.firstName,
+            lastName: registrationPayload.lastName,
+            phoneNumber: registrationPayload.phoneNumber,
+            officeAddress: registrationPayload.officeAddress,
+            latitude: registrationPayload.officeLocation.latitude,
+            longitude: registrationPayload.officeLocation.longitude,
+            accountType: registrationPayload.accountType,
+          }
         );
-
-        const userId = userCredential.user?.uid;
-        if (!userId) {
-          throw new Error('Registration completed but no user id was returned.');
-        }
-
-        await this.auth3.saveOfficeLocation(userId, {
-          email: registrationPayload.email,
-          firstName: registrationPayload.firstName,
-          lastName: registrationPayload.lastName,
-          phoneNumber: registrationPayload.phoneNumber,
-          officeAddress: registrationPayload.officeAddress,
-          latitude: registrationPayload.officeLocation.latitude,
-          longitude: registrationPayload.officeLocation.longitude,
-          accountType: registrationPayload.accountType,
-        });
 
         this.registrationSuccess = 'Account created successfully. Redirecting to login...';
 

@@ -162,10 +162,37 @@ export class Navbar implements OnInit, OnDestroy {
      this.router.navigateByUrl('/UserDashboardAdmin2');
   }
 
+  private ensureUserIdInStorage(): void {
+    if (sessionStorage.getItem('userId') || localStorage.getItem('userId')) {
+      return;
+    }
+
+    const authUid = this.auth3.getCurrentUser()?.uid;
+    let userDataUid: string | null = null;
+
+    try {
+      const rawUserData = sessionStorage.getItem('userData') || localStorage.getItem('userData');
+      if (rawUserData) {
+        const parsed = JSON.parse(rawUserData);
+        userDataUid = parsed?.userID || parsed?.userId || parsed?.uid || null;
+      }
+    } catch {
+      // Ignore malformed storage payloads and continue with auth fallback.
+    }
+
+    const resolvedUserId = authUid || userDataUid;
+    if (resolvedUserId) {
+      sessionStorage.setItem('userId', resolvedUserId);
+      localStorage.setItem('userId', resolvedUserId);
+    }
+  }
+
   goToProfilePage(event?: MouseEvent) {
     if (event) {
       event.preventDefault();
     }
+
+    this.ensureUserIdInStorage();
      this.router.navigateByUrl('/Profile');
   }
   

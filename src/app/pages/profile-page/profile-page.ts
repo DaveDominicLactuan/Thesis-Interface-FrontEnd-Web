@@ -78,16 +78,36 @@ export class ProfilePage implements OnInit {
     this.loadCurrentUserProfile();
   }
 
+  private resolveCurrentUserId(): string | null {
+    const fromSessionStorage = sessionStorage.getItem('userId');
+    const fromLocalStorage = localStorage.getItem('userId');
+    if (fromSessionStorage || fromLocalStorage) {
+      return fromSessionStorage || fromLocalStorage;
+    }
+
+    try {
+      const rawUserData = sessionStorage.getItem('userData') || localStorage.getItem('userData');
+      if (rawUserData) {
+        const parsedUserData = JSON.parse(rawUserData);
+        const candidate = parsedUserData?.userID || parsedUserData?.userId || parsedUserData?.uid || null;
+        if (candidate) {
+          return candidate;
+        }
+      }
+    } catch (err) {
+      console.warn('[ProfilePage] Failed to parse userData while resolving userId:', err);
+    }
+
+    return this.auth3.getCurrentUser()?.uid ?? null;
+  }
+
   /**
    * Load the currently logged-in user's profile from Firestore
    * Uses userId stored in sessionStorage or localStorage
    */
   private async loadCurrentUserProfile(): Promise<void> {
     try {
-      // Try to get userId from session storage first, then local storage
-      const sessionUserId = sessionStorage.getItem('userId');
-      const localUserId = localStorage.getItem('userId');
-      this.currentUserId = sessionUserId || localUserId;
+      this.currentUserId = this.resolveCurrentUserId();
 
       if (!this.currentUserId) {
         console.warn('[ProfilePage] No userId found in storage. Redirecting to Dashboard.');
@@ -95,6 +115,10 @@ export class ProfilePage implements OnInit {
         this.selectedProfile = null;
         return;
       }
+
+      // Keep storages aligned so downstream pages can rely on userId.
+      sessionStorage.setItem('userId', this.currentUserId);
+      localStorage.setItem('userId', this.currentUserId);
 
       console.log('[ProfilePage] Loading profile for userId:', this.currentUserId);
       this.isProfileLoading = true;

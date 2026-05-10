@@ -9,14 +9,12 @@
 .registration {
   position: relative;
   // min-height: 100vh;
-  max-height: 100vh;
+  min-height: 100vh;
   overflow: hidden;
   background: #f89336;
 }
 
-.registration__navbar {
-  margin: clamp(12px, 3vw, 24px) clamp(16px, 4vw, 40px);
-}
+
 
 .registration__split {
   display: grid;
