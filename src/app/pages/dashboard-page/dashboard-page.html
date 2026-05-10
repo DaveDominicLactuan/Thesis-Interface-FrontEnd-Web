@@ -258,27 +258,59 @@
 							</div>
 						</div>
 
-						<button class="account-profile-modal__edit" type="button" aria-label="Edit profile">
+						<button class="account-profile-modal__edit" type="button" aria-label="Edit profile" (click)="toggleAccountProfileEditMode()" *ngIf="!isEditingProfile">
 							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
 								<path d="M12 20h9" stroke-linecap="round" stroke-linejoin="round" />
 								<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" stroke-linecap="round" stroke-linejoin="round" />
 							</svg>
 							<span>Edit Profile</span>
 						</button>
+
+						<div class="account-profile-modal__edit-actions" *ngIf="isEditingProfile">
+							<button type="button" class="account-profile-modal__save-btn" (click)="saveAccountProfileChanges()" [disabled]="isSavingAccountProfile">
+								{{ isSavingAccountProfile ? 'Saving...' : 'Save Changes' }}
+							</button>
+							<button type="button" class="account-profile-modal__cancel-btn" (click)="cancelAccountProfileEdit()" [disabled]="isSavingAccountProfile">
+								Cancel
+							</button>
+						</div>
 					</div>
 
-					<div class="account-profile-modal__form-grid">
-						<div class="account-profile-modal__field">
-							<label>Full Name</label>
-							<input type="text" [value]="getFullName(selectedAccountProfile)" readonly />
+					<div class="account-profile-modal__form-grid" [class.is-editing]="isEditingProfile">
+						<!-- Display Mode -->
+						<div class="account-profile-modal__field" *ngIf="!isEditingProfile">
+							<label>First Name</label>
+							<input type="text" [value]="selectedAccountProfile.firstName || 'N/A'" readonly />
 						</div>
-						<div class="account-profile-modal__field">
+						<div class="account-profile-modal__field" *ngIf="!isEditingProfile">
+							<label>Last Name</label>
+							<input type="text" [value]="selectedAccountProfile.lastName || 'N/A'" readonly />
+						</div>
+
+						<!-- Edit Mode Fields -->
+						<div class="account-profile-modal__field" *ngIf="isEditingProfile">
+							<label>First Name</label>
+							<input type="text" [(ngModel)]="accountEditForm.firstName" />
+						</div>
+						<div class="account-profile-modal__field" *ngIf="isEditingProfile">
+							<label>Last Name</label>
+							<input type="text" [(ngModel)]="accountEditForm.lastName" />
+						</div>
+						<div class="account-profile-modal__field" *ngIf="isEditingProfile">
 							<label>User Type</label>
-							<input type="text" [value]="getProfileDisplayRole(selectedAccountProfile)" readonly />
+							<select [(ngModel)]="accountEditForm.role">
+								<option value="user">User</option>
+								<option value="engineer">Engineer</option>
+								<option value="admin">Admin</option>
+							</select>
 						</div>
-						<div class="account-profile-modal__field account-profile-modal__field--wide">
+						<div class="account-profile-modal__field" *ngIf="isEditingProfile && accountEditForm.role === 'engineer'">
 							<label>Engineer ID</label>
-							<input type="text" [value]="selectedAccountProfile.engineeringID || 'insert engineerID here'" readonly />
+							<input type="text" [(ngModel)]="accountEditForm.engineeringID" />
+						</div>
+						<div class="account-profile-modal__field account-profile-modal__field--wide" *ngIf="isEditingProfile">
+							<label>Email</label>
+							<input type="email" [(ngModel)]="accountEditForm.email" />
 						</div>
 					</div>
 
@@ -324,9 +356,12 @@
 									<span>Role</span>
 									<strong>{{ selectedAccountProfile.role || 'N/A' }}</strong>
 								</div>
-								<div class="account-profile-modal__advanced-item">
+								<div class="account-profile-modal__advanced-item account-profile-modal__admin-toggle">
 									<span>Admin</span>
-									<strong>{{ selectedAccountProfile.isAdmin ? 'Yes' : 'No' }}</strong>
+									<label class="admin-toggle-switch">
+										<input type="checkbox" [checked]="selectedAccountProfile.isAdmin" (change)="toggleAccountAdminStatus($event)" />
+										<span class="toggle-slider"></span>
+									</label>
 								</div>
 							</div>
 						</div>

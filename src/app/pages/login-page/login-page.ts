@@ -89,6 +89,9 @@ export class LoginPage {
         return;
       }
 
+      console.log('[LoginPage] Attempting login with email:', email);
+      console.log('[LoginPage] Password length:', password?.length || 0);
+      
       await this.auth3.login(email, password);
       console.log('[LoginPage] login succeeded');
       this.isLoggedIn = true;
@@ -140,8 +143,23 @@ export class LoginPage {
         console.warn('[LoginPage] getUserProfile failed; proceeding with fallback email only', e);
       }
     } catch (err: any) {
-      this.error = err?.message || 'Login failed';
-      console.error('[LoginPage] login failed', err);
+      const firebaseCode = err?.code || 'unknown';
+      const firebaseMessage = err?.message || 'Login failed';
+      
+      console.error('[LoginPage] login failed with Firebase code:', firebaseCode);
+      console.error('[LoginPage] Full error:', err);
+      
+      // Provide user-friendly error messages
+      if (firebaseCode === 'auth/invalid-credential' || firebaseCode === 'auth/wrong-password' || firebaseCode === 'auth/user-not-found') {
+        this.error = 'Invalid email or password. Please check your credentials and try again.';
+      } else if (firebaseCode === 'auth/user-disabled') {
+        this.error = 'This account has been disabled. Please contact support.';
+      } else if (firebaseCode === 'auth/invalid-email') {
+        this.error = 'Please enter a valid email address.';
+      } else {
+        this.error = firebaseMessage;
+      }
+      
       this.clearUserSession();
     }
   }

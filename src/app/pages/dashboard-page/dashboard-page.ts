@@ -162,6 +162,15 @@ export class DashboardPage implements OnInit, OnDestroy {
   selectedAccountProfileUserId: string | null = null;
   showAccountProfileModal = false;
   accountProfileAdvancedOptionsOpen = false;
+  isEditingProfile = false;
+  accountEditForm = {
+    firstName: '',
+    lastName: '',
+    email: '',
+    engineeringID: '',
+    role: ''
+  };
+  isSavingAccountProfile = false;
   showPendingProfileModal = false;
   pendingProfileAdvancedOptionsOpen = false;
   selectedPendingAccountOfficeMarkers$: Observable<PendingOfficeLocation[]> = of([]);
@@ -496,6 +505,124 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
 
     return profile.isAdmin ? 'Administrator' : 'User';
+  }
+
+  /**
+   * Toggle edit mode for account profile
+   */
+  toggleAccountProfileEditMode(): void {
+    if (this.isEditingProfile) {
+      this.isEditingProfile = false;
+      return;
+    }
+    
+    this.isEditingProfile = true;
+    // Initialize form with current values
+    this.accountEditForm = {
+      firstName: this.selectedAccountProfile?.firstName || '',
+      lastName: this.selectedAccountProfile?.lastName || '',
+      email: this.selectedAccountProfile?.email || '',
+      engineeringID: this.selectedAccountProfile?.engineeringID || '',
+      role: this.selectedAccountProfile?.role || 'user'
+    };
+  }
+
+  /**
+   * Cancel profile edit mode
+   */
+  cancelAccountProfileEdit(): void {
+    this.isEditingProfile = false;
+    this.accountEditForm = {
+      firstName: '',
+      lastName: '',
+      email: '',
+      engineeringID: '',
+      role: ''
+    };
+  }
+
+  /**
+   * Save account profile changes to Firestore
+   */
+  async saveAccountProfileChanges(): Promise<void> {
+    if (!this.selectedAccountProfile?.userID && !this.selectedAccountProfile?.id) {
+      console.error('[DashboardPage] No user ID found for profile update');
+      return;
+    }
+
+    this.isSavingAccountProfile = true;
+    try {
+      const userId = this.selectedAccountProfile.userID || this.selectedAccountProfile.id;
+      if (!userId) {
+        console.error('[DashboardPage] User ID is not defined');
+        return;
+      }
+      
+      const updatePayload: any = {
+        firstName: this.accountEditForm.firstName,
+        lastName: this.accountEditForm.lastName,
+        email: this.accountEditForm.email,
+        role: this.accountEditForm.role
+      };
+
+      // Only include engineeringID if the role is engineer
+      if (this.accountEditForm.role === 'engineer') {
+        updatePayload.engineeringID = this.accountEditForm.engineeringID;
+      }
+
+      await updateDoc(doc(this.firestore, 'users', userId), updatePayload);
+      
+      // Update local reference
+      if (this.selectedAccountProfile) {
+        this.selectedAccountProfile.firstName = this.accountEditForm.firstName;
+        this.selectedAccountProfile.lastName = this.accountEditForm.lastName;
+        this.selectedAccountProfile.email = this.accountEditForm.email;
+        this.selectedAccountProfile.role = this.accountEditForm.role;
+        if (this.accountEditForm.role === 'engineer') {
+          this.selectedAccountProfile.engineeringID = this.accountEditForm.engineeringID;
+        }
+      }
+      
+      console.log('[DashboardPage] Profile updated successfully');
+      this.isEditingProfile = false;
+      this.isSavingAccountProfile = false;
+    } catch (err) {
+      console.error('[DashboardPage] Failed to save profile changes:', err);
+      this.isSavingAccountProfile = false;
+    }
+  }
+
+  /**
+   * Toggle admin status for account
+   */
+  async toggleAccountAdminStatus(event: any): Promise<void> {
+    if (!this.selectedAccountProfile?.userID && !this.selectedAccountProfile?.id) {
+      console.error('[DashboardPage] No user ID found for admin status update');
+      return;
+    }
+
+    try {
+      const userId = this.selectedAccountProfile.userID || this.selectedAccountProfile.id;
+      if (!userId) {
+        console.error('[DashboardPage] User ID is not defined');
+        return;
+      }
+      
+      const newAdminStatus = event.target.checked;
+      
+      await updateDoc(doc(this.firestore, 'users', userId), {
+        isAdmin: newAdminStatus
+      });
+      
+      // Update local reference
+      if (this.selectedAccountProfile) {
+        this.selectedAccountProfile.isAdmin = newAdminStatus;
+      }
+      
+      console.log('[DashboardPage] Admin status updated successfully');
+    } catch (err) {
+      console.error('[DashboardPage] Failed to update admin status:', err);
+    }
   }
 
   openAccountProfile(profile: UserProfile): void {
@@ -2597,7 +2724,7 @@ export class DashboardPage implements OnInit, OnDestroy {
       return 'All Session Images';
     }
 
-    return this.activePanel === 'pending' ? 'Pending Accounts' : 'Engineer Accounts';
+    return this.activePanel === 'pending' ? 'Pending Accounts' : 'Accounts';
   }
 
   openFilterModal(): void {
