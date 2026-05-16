@@ -28,10 +28,12 @@ type PendingAccount = {
   firstName?: string;
   lastName?: string;
   email?: string;
+  password?: string;
   engineerId?: string;
   phoneNumber?: string;
   officeAddress?: string;
   officeLocation?: { latitude: number | null; longitude: number | null };
+  role?: string;
   accountType?: string;
   createdAt?: Timestamp | Date | string | null;
   status?: boolean | string;
@@ -46,6 +48,7 @@ type PendingOfficeLocation = {
   engineerId?: string;
   phoneNumber?: string;
   officeAddress?: string;
+  role?: string;
   accountType?: string;
   officeLocation?: {
     latitude: number | null;
@@ -171,6 +174,13 @@ export class DashboardPage implements OnInit, OnDestroy {
     role: ''
   };
   isSavingAccountProfile = false;
+  softDeletedAccountDeletionStats = {
+    userProfileRecords: 1,
+    sessionRecords: 0,
+    chatRecords: 0,
+    locationRecords: 0,
+    isLoading: false,
+  };
   showPendingProfileModal = false;
   pendingProfileAdvancedOptionsOpen = false;
   selectedPendingAccountOfficeMarkers$: Observable<PendingOfficeLocation[]> = of([]);
@@ -188,6 +198,10 @@ export class DashboardPage implements OnInit, OnDestroy {
   hardDeleteConfirmed = false;
   hardDeleteTarget: UserProfile | null = null;
   isDeletingProfile = false;
+  isHardDeletingProfile = false;
+  hardDeleteProgress = 0;
+  hardDeleteMessage = 'Initializing deletion...';
+  hardDeleteStep: 'initializing' | 'deleting-locations' | 'deleting-sessions' | 'deleting-images' | 'deleting-account' | 'complete' = 'initializing';
   selectedOfficeUserId: string | null = null;
   selectedUserOfficeMarkers$: Observable<UserOfficeLocationMarker[]> = of([]);
   newOfficeForm = {
@@ -630,6 +644,21 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.selectedAccountProfileUserId = profile.userID || profile.id || null;
     this.accountProfileAdvancedOptionsOpen = false;
     this.showAccountProfileModal = true;
+
+    if (this.activePanel === 'softDeletedAccounts') {
+      this.hardDeleteTarget = profile;
+      this.hardDeleteConfirmed = false;
+      void this.loadSoftDeletedAccountDeletionStats(profile);
+      return;
+    }
+
+    this.softDeletedAccountDeletionStats = {
+      userProfileRecords: 1,
+      sessionRecords: 0,
+      chatRecords: 0,
+      locationRecords: 0,
+      isLoading: false,
+    };
   }
 
   closeAccountProfileModal(): void {
@@ -637,6 +666,70 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.accountProfileAdvancedOptionsOpen = false;
     this.selectedAccountProfile = null;
     this.selectedAccountProfileUserId = null;
+    this.hardDeleteTarget = null;
+    this.hardDeleteConfirmed = false;
+    this.softDeletedAccountDeletionStats = {
+      userProfileRecords: 1,
+      sessionRecords: 0,
+      chatRecords: 0,
+      locationRecords: 0,
+      isLoading: false,
+    };
+  }
+
+  private resolveSoftDeletedAccountDocumentId(profile: UserProfile | null | undefined): string | null {
+    if (!profile) {
+      return null;
+    }
+
+    return profile.userID || profile.id || null;
+  }
+
+  private async loadSoftDeletedAccountDeletionStats(profile: UserProfile): Promise<void> {
+    const userId = this.resolveSoftDeletedAccountDocumentId(profile);
+    this.softDeletedAccountDeletionStats = {
+      userProfileRecords: 1,
+      sessionRecords: 0,
+      chatRecords: 0,
+      locationRecords: 0,
+      isLoading: true,
+    };
+
+    if (!userId) {
+      this.softDeletedAccountDeletionStats = {
+        userProfileRecords: 1,
+        sessionRecords: 0,
+        chatRecords: 0,
+        locationRecords: 0,
+        isLoading: false,
+      };
+      return;
+    }
+
+    try {
+      const [sessionSnapshot, chatSnapshot, locationSnapshot] = await Promise.all([
+        getDocs(query(collection(this.firestore, 'sessionsImages'), where('userId', '==', userId))),
+        getDocs(query(collection(this.firestore, 'chats'), where('participants', 'array-contains', userId))),
+        getDocs(query(collection(this.firestore, 'userOfficeLocationMarker'), where('userID', '==', userId))),
+      ]);
+
+      this.softDeletedAccountDeletionStats = {
+        userProfileRecords: 1,
+        sessionRecords: sessionSnapshot.size,
+        chatRecords: chatSnapshot.size,
+        locationRecords: locationSnapshot.size,
+        isLoading: false,
+      };
+    } catch (error) {
+      console.error('[DashboardPage] Failed to load soft-deleted account deletion stats:', error);
+      this.softDeletedAccountDeletionStats = {
+        userProfileRecords: 1,
+        sessionRecords: 0,
+        chatRecords: 0,
+        locationRecords: 0,
+        isLoading: false,
+      };
+    }
   }
 
   openPendingProfileModal(profile: PendingAccount): void {
@@ -651,6 +744,99 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.pendingProfileAdvancedOptionsOpen = false;
     this.selectedPendingAccount = null;
     this.selectedPendingAccountOfficeMarkers$ = of([]);
+  }
+
+  private resolvePendingAccountDocumentId(account: PendingAccount | null): string | null {
+    if (!account) {
+      return null;
+    }
+
+    if (account.id) {
+      return account.id;
+    }
+
+    const normalizedEmail = (account.email || '').trim().toLowerCase();
+    if (!normalizedEmail) {
+      return null;
+    }
+
+    return normalizedEmail.replace(/[^a-z0-9]/g, '_');
+  }
+
+  async rejectPendingAccount(): Promise<void> {
+    if (!this.selectedPendingAccount) {
+      return;
+    }
+    const shouldReject = window.confirm('Reject this pending registration? This will delete the pending account and any associated pending office location markers.');
+    if (!shouldReject) {
+      return;
+    }
+
+    const pendingDocId = this.resolvePendingAccountDocumentId(this.selectedPendingAccount) || this.selectedPendingAccount.id || null;
+    if (!pendingDocId) {
+      alert('Unable to reject this account because its pending document ID is missing.');
+      return;
+    }
+
+    try {
+      // First, attempt to find and delete any pending office location markers for this userID
+      const pendingMarkersRef = collection(this.firestore, 'pendingUserOfficeLocationMarker');
+      const markerQuery = query(pendingMarkersRef, where('userID', '==', pendingDocId));
+      const markerSnapshot = await getDocs(markerQuery);
+
+      if (!markerSnapshot.empty) {
+        for (const markerDoc of markerSnapshot.docs) {
+          try {
+            await deleteDoc(markerDoc.ref);
+          } catch (err) {
+            console.warn('[DashboardPage] Failed to delete pending marker', markerDoc.id, err);
+          }
+        }
+      }
+
+      // Delete the pending account document itself
+      await deleteDoc(doc(this.firestore, 'pendingAccounts', pendingDocId));
+
+      alert('Pending registration has been rejected and associated markers removed.');
+      this.closePendingProfileModal();
+    } catch (error) {
+      console.error('[DashboardPage] Failed to reject and delete pending account:', error);
+      alert('Failed to reject the pending account. Please try again.');
+    }
+  }
+
+  async deletePendingAccount(): Promise<void> {
+    if (!this.selectedPendingAccount) {
+      return;
+    }
+
+    const shouldDelete = window.confirm('Delete this pending account and all related pending location markers?');
+    if (!shouldDelete) {
+      return;
+    }
+
+    const pendingDocId = this.resolvePendingAccountDocumentId(this.selectedPendingAccount);
+    if (!pendingDocId) {
+      alert('Unable to delete this account because its pending document ID is missing.');
+      return;
+    }
+
+    try {
+      const pendingMarkersRef = collection(this.firestore, 'pendingUserOfficeLocationMarker');
+      const markerQuery = query(pendingMarkersRef, where('userID', '==', pendingDocId));
+      const markerSnapshot = await getDocs(markerQuery);
+
+      for (const markerDoc of markerSnapshot.docs) {
+        await deleteDoc(markerDoc.ref);
+      }
+
+      await deleteDoc(doc(this.firestore, 'pendingAccounts', pendingDocId));
+      alert('Pending account deleted successfully.');
+      this.closePendingProfileModal();
+    } catch (error) {
+      console.error('[DashboardPage] Failed to delete pending account:', error);
+      alert('Failed to delete the pending account. Please try again.');
+    }
   }
 
   togglePendingProfileAdvancedOptions(event?: Event): void {
@@ -924,15 +1110,45 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
 
     this.isDeletingProfile = true;
+    this.isHardDeletingProfile = true;
+    this.hardDeleteProgress = 0;
+    this.hardDeleteMessage = 'Initializing deletion...';
+    this.hardDeleteStep = 'initializing';
+    console.log('[DashboardPage] Process start');
 
     try {
-      await this.deleteUserOfficeMarkers(profileId);
+      // Step 1: Delete userOfficeLocationMarker collection documents
+      this.hardDeleteStep = 'deleting-locations';
+      this.hardDeleteMessage = 'Deleting user office locations...';
+      this.hardDeleteProgress = 10;
+      await this.deleteCollectionDocumentsByUserId('userOfficeLocationMarker', profileId);
+
+      // Step 2: Delete sessionsImages collection documents
+      this.hardDeleteStep = 'deleting-sessions';
+      this.hardDeleteMessage = 'Deleting user sessions...';
+      this.hardDeleteProgress = 30;
+      await this.deleteCollectionDocumentsByUserId('sessionsImages', profileId);
+
+      // Step 3: Delete images collection documents
+      this.hardDeleteStep = 'deleting-images';
+      this.hardDeleteMessage = 'Deleting user images...';
+      this.hardDeleteProgress = 50;
+      await this.deleteCollectionDocumentsByUserId('images', profileId);
+
+      // Step 4: Delete users collection document
+      this.hardDeleteStep = 'deleting-account';
+      this.hardDeleteMessage = 'Deleting user account & information...';
+      this.hardDeleteProgress = 70;
+      await this.deleteUserDocument(profileId);
+
+      // Delete officeLocations document
+      this.hardDeleteProgress = 85;
       await deleteDoc(doc(this.firestore, 'officeLocations', profileId));
-      await deleteDoc(doc(this.firestore, 'users', profileId));
 
       const currentAuthUser = this.auth3.getCurrentUser();
       if (currentAuthUser?.uid === profileId) {
         try {
+          this.hardDeleteProgress = 90;
           await currentAuthUser.delete();
           console.log('[DashboardPage] Deleted matching Firebase Auth user for current account:', profileId);
         } catch (authError) {
@@ -942,11 +1158,93 @@ export class DashboardPage implements OnInit, OnDestroy {
         console.warn('[DashboardPage] Firebase Auth users other than current user require backend/admin privileges to hard delete.');
       }
 
+      // Step 5: Completion
+      this.hardDeleteStep = 'complete';
+      this.hardDeleteMessage = 'Deletion completed successfully!';
+      this.hardDeleteProgress = 100;
       console.log('[DashboardPage] Hard deleted user profile from Firestore:', profileId);
-      this.closeHardDeletePrompt();
+
+      // Close modals after a short delay to show completion
+      setTimeout(() => {
+        this.closeHardDeletePrompt();
+        this.closeAccountProfileModal();
+        this.isHardDeletingProfile = false;
+        this.isDeletingProfile = false;
+      }, 1500);
     } catch (error) {
       console.error('[DashboardPage] Hard delete failed:', error);
       this.isDeletingProfile = false;
+      this.isHardDeletingProfile = false;
+    }
+  }
+
+  private async deleteCollectionDocumentsByUserId(collectionName: string, userId: string): Promise<void> {
+    console.log(`[DashboardPage] Starting deletion process for collection: ${collectionName}, userId: ${userId}`);
+
+    // Query documents before deletion
+    const collectionRef = collection(this.firestore, collectionName);
+    const queryBeforeDelete = query(collectionRef, where('userId', '==', userId));
+    const snapshotBefore = await getDocs(queryBeforeDelete);
+
+    // Log documents before deletion
+    console.log(`[DashboardPage] Documents in "${collectionName}" collection before deletion:`, snapshotBefore.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+
+    // Delete all documents
+    if (!snapshotBefore.empty) {
+      const batch = writeBatch(this.firestore);
+      snapshotBefore.docs.forEach((doc) => {
+        batch.delete(doc.ref);
+      });
+      await batch.commit();
+      console.log(`[DashboardPage] Deleted ${snapshotBefore.docs.length} document(s) from "${collectionName}" collection`);
+    } else {
+      console.log(`[DashboardPage] No documents found in "${collectionName}" collection for userId: ${userId}`);
+    }
+
+    // Query documents after deletion to verify
+    const queryAfterDelete = query(collectionRef, where('userId', '==', userId));
+    const snapshotAfter = await getDocs(queryAfterDelete);
+
+    // Log documents after deletion
+    console.log(`[DashboardPage] Documents in "${collectionName}" collection after deletion:`, snapshotAfter.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+
+    if (snapshotAfter.empty) {
+      console.log(`[DashboardPage] ✓ Deletion verified: No documents remaining in "${collectionName}" collection for userId: ${userId}`);
+    } else {
+      console.warn(`[DashboardPage] ✗ Deletion verification failed: ${snapshotAfter.docs.length} document(s) still exist in "${collectionName}" collection`);
+    }
+  }
+
+  private async deleteUserDocument(userId: string): Promise<void> {
+    console.log(`[DashboardPage] Starting deletion process for collection: users, userId: ${userId}`);
+
+    // Query documents before deletion
+    const usersRef = collection(this.firestore, 'users');
+    const queryBeforeDelete = query(usersRef, where('userID', '==', userId));
+    const snapshotBefore = await getDocs(queryBeforeDelete);
+
+    // Log documents before deletion
+    console.log(`[DashboardPage] Documents in "users" collection before deletion:`, snapshotBefore.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+
+    // Delete the specific user document by ID
+    try {
+      await deleteDoc(doc(this.firestore, 'users', userId));
+      console.log(`[DashboardPage] Deleted user document with ID: ${userId}`);
+    } catch (error) {
+      console.error(`[DashboardPage] Error deleting user document:`, error);
+    }
+
+    // Query documents after deletion to verify
+    const queryAfterDelete = query(usersRef, where('userID', '==', userId));
+    const snapshotAfter = await getDocs(queryAfterDelete);
+
+    // Log documents after deletion
+    console.log(`[DashboardPage] Documents in "users" collection after deletion:`, snapshotAfter.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+
+    if (snapshotAfter.empty) {
+      console.log(`[DashboardPage] ✓ Deletion verified: No documents remaining in "users" collection for userId: ${userId}`);
+    } else {
+      console.warn(`[DashboardPage] ✗ Deletion verification failed: ${snapshotAfter.docs.length} document(s) still exist in "users" collection`);
     }
   }
 
@@ -1931,6 +2229,7 @@ export class DashboardPage implements OnInit, OnDestroy {
             engineerId: markerData['engineerId'] || pendingAccountSnapshot?.engineerId || '',
             phoneNumber: markerData['phoneNumber'] || pendingAccountSnapshot?.phoneNumber || '',
             officeAddress: markerData['officeAddress'] || pendingAccountSnapshot?.officeAddress || '',
+            role: markerData['role'] || pendingAccountSnapshot?.role || pendingAccountSnapshot?.accountType || '',
             accountType: markerData['accountType'] || pendingAccountSnapshot?.accountType || '',
             officeLocation: {
               latitude: markerData['officeLocation']?.latitude ?? markerData['latitude'] ?? null,
@@ -1955,14 +2254,43 @@ export class DashboardPage implements OnInit, OnDestroy {
       const lastName = pendingAccountSnapshot?.lastName || '';
       const email = (pendingAccountSnapshot?.email || '').trim();
       const engineeringID = pendingAccountSnapshot?.engineerId || '';
-      const role = (pendingAccountSnapshot?.accountType || '').toString().trim().toLowerCase() || (engineeringID ? 'engineer' : 'user');
-      const tempPassword = Math.random().toString(36).slice(-12);
+      const role = (pendingAccountSnapshot?.role || pendingAccountSnapshot?.accountType || pendingMarkers[0]?.data.role || pendingMarkers[0]?.data.accountType || '')
+        .toString()
+        .trim()
+        .toLowerCase() || (engineeringID ? 'engineer' : 'user');
+      const registrationPassword = pendingAccountSnapshot?.password || '';
+      const officeLocationFromPending = pendingAccountSnapshot?.officeLocation || pendingMarkers[0]?.data.officeLocation || null;
+      const hasValidOfficeCoordinates = Number.isFinite(officeLocationFromPending?.latitude) && Number.isFinite(officeLocationFromPending?.longitude);
+      const officePayload = officeLocationFromPending && hasValidOfficeCoordinates
+        ? {
+            email,
+            firstName,
+            lastName,
+            phoneNumber: pendingAccountSnapshot?.phoneNumber || pendingMarkers[0]?.data.phoneNumber || '',
+            officeAddress: pendingAccountSnapshot?.officeAddress || pendingMarkers[0]?.data.officeAddress || '',
+            latitude: officeLocationFromPending.latitude as number,
+            longitude: officeLocationFromPending.longitude as number,
+            accountType: pendingAccountSnapshot?.role || pendingAccountSnapshot?.accountType || pendingMarkers[0]?.data.role || pendingMarkers[0]?.data.accountType || role,
+          }
+        : null;
+
+      if (!registrationPassword) {
+        throw new Error('Pending account password is missing. Recreate the pending account with a saved password before finalizing.');
+      }
 
       let finalUserId: string | null = null;
       let userCreatedDuringFinalize = false;
 
       try {
-        const userCredential = await this.auth3.register(email, tempPassword, firstName, lastName, engineeringID, role);
+        const userCredential = await this.auth3.register(
+          email,
+          registrationPassword,
+          firstName,
+          lastName,
+          engineeringID,
+          role,
+          officePayload,
+        );
         finalUserId = userCredential.user.uid;
         userCreatedDuringFinalize = true;
         console.log('[DashboardPage] ✅ Step 2: User registered successfully');
@@ -2115,6 +2443,11 @@ export class DashboardPage implements OnInit, OnDestroy {
       this.pendingAccountFinalizationStep = 'complete';
       this.pendingAccountFinalizationProgress = 100;
       this.pendingAccountFinalizationMessage = 'Complete!';
+
+      const finalUserProfileSnapshot = await getDoc(doc(this.firestore, 'users', finalUserId));
+      console.log('[DashboardPage] ✅ Final user profile snapshot:', finalUserProfileSnapshot.exists()
+        ? { id: finalUserProfileSnapshot.id, ...finalUserProfileSnapshot.data() }
+        : null);
       
       console.log('[DashboardPage] ✅ FINALIZATION COMPLETE - All steps succeeded!');
       console.log('[DashboardPage] === SUMMARY ===');
@@ -2195,11 +2528,65 @@ export class DashboardPage implements OnInit, OnDestroy {
           const original = await this.checkAndFetchS3Variant(image, 'original', imageIdentifier);
           const withBoxes = await this.checkAndFetchS3Variant(image, 'withBoxes', imageIdentifier);
 
+          // Ensure we generate a withBoxes data URL in-memory when prediction boxes exist
+          let finalOriginal = original || image.imageUrl || image.originalUrl || '';
+          let finalWithBoxes = withBoxes || (image as any).withBoxes || '';
+
+          try {
+            const prediction = (image as any).prediction || (image as any).rawPrediction || undefined;
+            const boxes = (image as any).boxes || (prediction && Array.isArray(prediction.boxes) ? prediction.boxes : undefined);
+            const maskW = (prediction && (prediction.maskWidth || prediction.maskW)) || 128;
+            const maskH = (prediction && (prediction.maskHeight || prediction.maskH)) || 128;
+
+            if (boxes && Array.isArray(boxes) && boxes.length > 0) {
+              const needsGeneration = !finalWithBoxes || !finalWithBoxes.startsWith('data:');
+              if (needsGeneration && finalOriginal) {
+                try {
+                  const boxesToDraw = boxes.map((b: any) => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
+                  const drawn = await this.drawBoxesOnImage(finalOriginal, boxesToDraw, maskW, maskH);
+                  if (drawn) {
+                    // attempt to shrink to reasonable size
+                    try { finalWithBoxes = await this.shrinkDataUrlToBytes(drawn, this.imageStorage ? this.imageStorage['FIRESTORE_DOC_MAX_BYTES'] || 900000 : 900000, 4000); } catch { finalWithBoxes = drawn; }
+                    (image as any).boxes = boxesToDraw;
+
+                    // Optionally upload a boxed image to S3 and update the Firestore image doc
+                    try {
+                      if (session.userId && image.id && typeof this.imageStorage.uploadSessionImageWithBoxes === 'function') {
+                        const filenameForUpload = image.filename || image.fileName || image.name || image.id;
+                        const uploadRes = await this.imageStorage.uploadSessionImageWithBoxes(finalWithBoxes, session.id || '', filenameForUpload);
+                        if (uploadRes && uploadRes.s3Key) {
+                          try {
+                            await updateDoc(doc(this.firestore, 'users', session.userId, 'images', image.id), {
+                              withBoxesS3Key: uploadRes.s3Key,
+                              withBoxesS3Url: uploadRes.url || null,
+                            });
+                          } catch (udErr) {
+                            console.warn('[DashboardPage] Failed to update Firestore image doc with withBoxes S3 info', udErr);
+                          }
+                        }
+                      }
+                    } catch (upErr) {
+                      console.warn('[DashboardPage] uploadSessionImageWithBoxes failed', upErr);
+                    }
+                  }
+                } catch (err) {
+                  console.warn('[DashboardPage] drawBoxesOnImage failed for', imageIdentifier, err);
+                  finalWithBoxes = finalOriginal;
+                }
+              }
+            } else {
+              if (!finalWithBoxes) finalWithBoxes = finalOriginal;
+            }
+          } catch (err) {
+            console.warn('[DashboardPage] Error while generating withBoxes for', imageIdentifier, err);
+            if (!finalWithBoxes) finalWithBoxes = finalOriginal;
+          }
+
           return {
             ...image,
-            original,
-            withBoxes,
-            imageUrl: original || image.imageUrl || image.originalUrl || '',
+            original: finalOriginal,
+            withBoxes: finalWithBoxes,
+            imageUrl: finalOriginal || image.imageUrl || image.originalUrl || '',
           } as SessionImageAsset;
         })
       );
@@ -2243,6 +2630,109 @@ export class DashboardPage implements OnInit, OnDestroy {
 
     console.warn(`[DashboardPage] [S3:${variant}] Found key but failed to fetch image ${imageIdentifier}.`);
     return null;
+  }
+
+  /**
+   * Draw bounding boxes on the supplied Base64 image and return a new Base64 image.
+   * Boxes are expected in mask coordinates; maskW/maskH indicate mask resolution so boxes
+   * can be scaled to the image natural size.
+   */
+  async drawBoxesOnImage(Base64: string, boxes: { x: number; y: number; w: number; h: number }[], maskW = 128, maskH = 128): Promise<string> {
+    const img = new Image();
+    img.src = Base64;
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+
+    return new Promise((resolve) => {
+      img.onload = () => {
+        const imgW = img.naturalWidth || img.width || 1280;
+        const imgH = img.naturalHeight || img.height || 720;
+        canvas.width = imgW;
+        canvas.height = imgH;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        ctx.lineWidth = Math.max(2, Math.round(Math.max(canvas.width, canvas.height) / 400));
+        ctx.strokeStyle = 'red';
+
+        const scaleX = maskW > 0 ? canvas.width / maskW : 1;
+        const scaleY = maskH > 0 ? canvas.height / maskH : 1;
+
+        boxes.forEach(b => {
+          const x = Math.round(b.x * scaleX);
+          const y = Math.round(b.y * scaleY);
+          const w = Math.round(b.w * scaleX);
+          const h = Math.round(b.h * scaleY);
+          ctx.strokeRect(x, y, w, h);
+        });
+
+        resolve(canvas.toDataURL('image/png'));
+      };
+      if (img.complete && img.naturalWidth) img.onload!(null as any);
+    });
+  }
+
+  // Reduce data URL size to stay under Firestore document limits.
+  private async shrinkDataUrlToBytes(dataUrl: string, maxBytes: number, timeoutMs: number = 4000): Promise<string> {
+    try {
+      const estimateBytes = (url: string) => {
+        const commaIdx = url.indexOf(',');
+        if (commaIdx === -1) return url.length;
+        const b64 = url.slice(commaIdx + 1);
+        const padding = (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
+        return Math.floor((b64.length * 3) / 4) - padding;
+      };
+
+      if (!dataUrl || estimateBytes(dataUrl) <= maxBytes) return dataUrl;
+
+      const img = new Image();
+      const loadStart = Date.now();
+      img.src = dataUrl;
+      const loadResult = await Promise.race([
+        new Promise<'loaded' | 'error'>(resolve => {
+          img.onload = () => resolve('loaded');
+          img.onerror = () => resolve('error');
+        }),
+        new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), timeoutMs))
+      ]);
+
+      if (loadResult !== 'loaded') {
+        console.warn('[DashboardPage] shrinkDataUrlToBytes image load failed or timed out:', loadResult);
+        return dataUrl;
+      }
+
+      let scale = 1;
+      let quality = 0.92;
+      const minQuality = 0.5;
+      const scaleStep = 0.85;
+      const maxLoops = 8;
+
+      for (let i = 0; i < maxLoops; i += 1) {
+        if (Date.now() - loadStart > timeoutMs) {
+          console.warn('[DashboardPage] shrinkDataUrlToBytes timeout while resizing');
+          return dataUrl;
+        }
+        const canvas = document.createElement('canvas');
+        const w = Math.max(1, Math.floor((img.naturalWidth || img.width) * scale));
+        const h = Math.max(1, Math.floor((img.naturalHeight || img.height) * scale));
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) break;
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const candidate = canvas.toDataURL('image/jpeg', quality);
+        if (estimateBytes(candidate) <= maxBytes) return candidate;
+
+        if (quality > minQuality) {
+          quality = Math.max(minQuality, quality - 0.12);
+        } else {
+          scale = scale * scaleStep;
+        }
+      }
+    } catch (e) {
+      console.warn('[DashboardPage] shrinkDataUrlToBytes failed', e);
+    }
+    return dataUrl;
   }
 
   getSelectedSessionImagesByImageKeys(images: SessionImageAsset[]): SessionImageAsset[] {

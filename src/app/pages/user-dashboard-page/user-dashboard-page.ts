@@ -3290,11 +3290,42 @@ export class UserDashboardPage {
           const original = await this.checkAndFetchS3Variant(image, 'original', imageIdentifier);
           const withBoxes = await this.checkAndFetchS3Variant(image, 'withBoxes', imageIdentifier);
 
+          // Ensure we generate a withBoxes data URL in-memory when prediction boxes exist
+          let finalOriginal = original || image.imageUrl || image.originalUrl || '';
+          let finalWithBoxes = withBoxes || (image as any).withBoxes || '';
+
+          try {
+            const prediction = (image as any).prediction || (image as any).rawPrediction || undefined;
+            const boxes = (image as any).boxes || (prediction && Array.isArray(prediction.boxes) ? prediction.boxes : undefined);
+            const maskW = (prediction && (prediction.maskWidth || prediction.maskW)) || 128;
+            const maskH = (prediction && (prediction.maskHeight || prediction.maskH)) || 128;
+
+            if (boxes && Array.isArray(boxes) && boxes.length > 0) {
+              const needsGeneration = !finalWithBoxes || !finalWithBoxes.startsWith('data:');
+              if (needsGeneration && finalOriginal) {
+                try {
+                  const drawn = await this.drawBoxesOnImage(finalOriginal, boxes.map((b: any) => ({ x: b.x, y: b.y, w: b.w, h: b.h })), maskW, maskH);
+                  if (drawn) {
+                    finalWithBoxes = drawn;
+                  }
+                } catch (err) {
+                  console.warn('[UserDashboardPage] drawBoxesOnImage failed for', imageIdentifier, err);
+                  finalWithBoxes = finalOriginal;
+                }
+              }
+            } else {
+              if (!finalWithBoxes) finalWithBoxes = finalOriginal;
+            }
+          } catch (err) {
+            console.warn('[UserDashboardPage] Error while generating withBoxes for', imageIdentifier, err);
+            if (!finalWithBoxes) finalWithBoxes = finalOriginal;
+          }
+
           return {
             ...image,
-            original,
-            withBoxes,
-            imageUrl: original || image.imageUrl || image.originalUrl || '',
+            original: finalOriginal,
+            withBoxes: finalWithBoxes,
+            imageUrl: finalOriginal || image.imageUrl || image.originalUrl || '',
           } as SessionImageAsset;
         })
       );

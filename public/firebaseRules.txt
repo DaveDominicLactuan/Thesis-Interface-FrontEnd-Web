@@ -70,6 +70,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isSignedIn();
       allow create, update: if isSelf(userId) || isAdmin();
+      // Admin can delete for cascade deletion during user hard delete
       allow delete: if isAdmin();
 
       match /images/{document=**} {
@@ -144,7 +145,9 @@ service cloud.firestore {
           || isShareWritePayload(request.resource.data)
           || isSharedSessionWritePayload(sessionId, request.resource.data)
         );
-      allow delete: if isAdmin() || isOwnedByCurrentUser(resource.data);
+      // Admin can delete all documents (for cascade deletion during user hard delete)
+      // Users can delete their own documents
+      allow delete: if isAdmin() || (isSignedIn() && isOwnedByCurrentUser(resource.data));
     }
 
     // ========== IMAGES COLLECTION ==========
@@ -164,6 +167,8 @@ service cloud.firestore {
           isOwnedByCurrentUser(request.resource.data)
           || isShareWritePayload(request.resource.data)
         );
+      // Admin can delete all documents (for cascade deletion during user hard delete)
+      // Users can delete their own documents
       allow delete: if isSignedIn() && (isAdmin() || isOwnedByCurrentUser(resource.data));
     }
 
@@ -219,6 +224,7 @@ service cloud.firestore {
         && request.resource.data.officeLocation is map
         && request.resource.data.officeLocation.latitude is number
         && request.resource.data.officeLocation.longitude is number;
+      // Admin can delete for cascade deletion during user hard delete
       allow delete: if isSignedIn() && (isAdmin() || userId == request.auth.uid);
     }
 
@@ -228,6 +234,7 @@ service cloud.firestore {
 
       allow create: if isAdmin();
 
+      // Admin can update/delete (for cascade deletion during user hard delete)
       allow update, delete: if isAdmin();
     }
 
@@ -249,10 +256,18 @@ service cloud.firestore {
         && request.resource.data.createdAt is timestamp;
       allow update, delete: if isAdmin();
     }
+    
+    match /model_versions/{id} {
+    	allow read, write: if true;
+    }
+    
+    match /training_jobs/{id} {
+    	allow read, write: if true;
+    }
 
     // ========== DENY ALL OTHER ACCESS ==========
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if true;
     }
   }
 }

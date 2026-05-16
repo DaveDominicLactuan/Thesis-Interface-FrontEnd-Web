@@ -17,6 +17,23 @@ export class LoginPage {
 
   constructor(private router: Router, private auth3: Auth3Service) {}
 
+  private toBooleanFlag(value: unknown): boolean {
+    if (typeof value === 'boolean') {
+      return value;
+    }
+
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      return normalized === 'true' || normalized === '1' || normalized === 'yes';
+    }
+
+    if (typeof value === 'number') {
+      return value === 1;
+    }
+
+    return false;
+  }
+
   /**
    * Save user session to session storage
    * @param userData User profile data to save
@@ -105,7 +122,7 @@ export class LoginPage {
         const userID = profile['userID'] || '';
         const username = (firstName && lastName) ? `${firstName} ${lastName}` : (email || '');
         const userRole = engineeringID ? 'engineer' : 'user';
-        const isAdmin = profile['isAdmin'] || false;
+        const isAdmin = this.toBooleanFlag(profile['isAdmin']);
 
         const userData = { username, userRole, firstName, lastName, engineeringID, email, userID, isAdmin };
         

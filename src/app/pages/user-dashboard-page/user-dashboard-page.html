@@ -1569,6 +1569,7 @@
 					<div class="inspection-layout">
 						<!-- Left: Image Viewer -->
 						<div class="inspection-viewer">
+							<div class="inspection-viewer__title">Image Review</div>
 							<!-- Viewer Controls Bar -->
 							<div class="viewer-controls">
 								<span class="zoom-display">100%</span>
@@ -1647,6 +1648,9 @@
 
 						<!-- Right: Metadata Form -->
 						<div class="inspection-sidebar">
+							<div class="inspection-sidebar__header">
+								<h3>Review Details</h3>
+							</div>
 							<div class="metadata-form inspection-login-form" *ngIf="selectedSessionImage">
 								<div class="image-title-wrapper inspection-title-wrapper">
 									<div class="image-title" [title]="getImageFileName(selectedSessionImage)">
@@ -1741,9 +1745,9 @@
 					<!-- Gallery Strip with feedback-style toggle -->
 					<div class="inspection-gallery-strip">
 						<div class="inspection-gallery-strip__header">
-							<h3>Session Gallery</h3>
+								<h3>Session Gallery ({{ selectedSessionImages.length }})</h3>
 							<div class="inspection-gallery-strip__toggle" aria-label="Toggle gallery mode">
-								<span>With Boxes</span>
+									<span>Show boxes</span>
 								<label class="switch">
 									<input
 										type="checkbox"

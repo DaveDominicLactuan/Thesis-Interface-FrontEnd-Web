@@ -12,6 +12,23 @@ export class App implements OnInit {
 
   constructor(private router: Router) {}
 
+  private toBooleanFlag(value: unknown): boolean {
+    if (typeof value === 'boolean') {
+      return value;
+    }
+
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      return normalized === 'true' || normalized === '1' || normalized === 'yes';
+    }
+
+    if (typeof value === 'number') {
+      return value === 1;
+    }
+
+    return false;
+  }
+
   ngOnInit(): void {
     this.initializeRoutingBasedOnAuthState();
   }
@@ -48,16 +65,9 @@ export class App implements OnInit {
         hasLocalProfile: !!userProfileLocal
       });
 
-      // Hotfix: If hasSessionProfile is true, navigate to landing page
-      if (userProfileSession) {
-        console.log('[App] Session profile detected. Forcing navigation to landing page (/)');
-        this.router.navigateByUrl('/', { replaceUrl: true });
-        return;
-      }
-
       if (userProfileStr) {
         const userProfile = JSON.parse(userProfileStr);
-        isAdmin = userProfile.isAdmin === true;
+        isAdmin = this.toBooleanFlag(userProfile?.isAdmin);
         console.log('[App] User profile parsed - isAdmin:', isAdmin);
       }
     } catch (error) {
