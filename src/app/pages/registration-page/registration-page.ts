@@ -138,8 +138,7 @@ export class RegistrationPage {
 
     try {
       if (this.selectedRole === 'engineer') {
-        // Engineer flow: Create pending account
-        const pendingAccountId = await this.auth3.createPendingEngineerAccount({
+        const pendingEngineerPayload = {
           email: registrationPayload.email,
           password: this.password,
           firstName: registrationPayload.firstName,
@@ -150,18 +149,21 @@ export class RegistrationPage {
           latitude: registrationPayload.officeLocation.latitude,
           longitude: registrationPayload.officeLocation.longitude,
           accountType: registrationPayload.accountType,
-        });
+        };
+
+        // Engineer flow: Create pending account
+        const pendingAccountId = await this.auth3.createPendingEngineerAccount(pendingEngineerPayload);
 
         await this.auth3.savePendingOfficeLocation(pendingAccountId, {
-          email: registrationPayload.email,
-          firstName: registrationPayload.firstName,
-          lastName: registrationPayload.lastName,
-          engineerId: registrationPayload.engineerId,
-          phoneNumber: registrationPayload.phoneNumber,
-          officeAddress: registrationPayload.officeAddress,
-          latitude: registrationPayload.officeLocation.latitude,
-          longitude: registrationPayload.officeLocation.longitude,
-          accountType: registrationPayload.accountType,
+          email: pendingEngineerPayload.email,
+          firstName: pendingEngineerPayload.firstName,
+          lastName: pendingEngineerPayload.lastName,
+          engineerId: pendingEngineerPayload.engineerId,
+          phoneNumber: pendingEngineerPayload.phoneNumber,
+          officeAddress: pendingEngineerPayload.officeAddress,
+          latitude: pendingEngineerPayload.latitude,
+          longitude: pendingEngineerPayload.longitude,
+          accountType: pendingEngineerPayload.accountType,
         });
 
         this.showPendingApprovalOverlay = true;

@@ -1,11 +1,12 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, Inject, Injector, runInInjectionContext } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, Inject, Injector, runInInjectionContext, ViewChild, ElementRef } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { Firestore, collection, collectionData, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from '@angular/fire/firestore';
-import { Observable, map, of, tap, from, switchMap, catchError, firstValueFrom } from 'rxjs';
+import { Observable, map, of, tap, from, switchMap, catchError, firstValueFrom, BehaviorSubject, Subscription } from 'rxjs';
 import { Timestamp } from 'firebase/firestore';
 import { Auth3Service } from '../../services/auth3';
 import { ImageStorage, StoredImage } from '../../services/image-storage';
 import { DashboardMapCoordinates } from '../../components/dashboard-leaflet-map/dashboard-leaflet-map';
+import { ChatService, Chat, Message, TypingState } from '../../services/chat.service';
 
 type UserProfile = {
   id?: string;
@@ -30,8 +31,10 @@ type PendingAccount = {
   email?: string;
   password?: string;
   engineerId?: string;
+  prcNumber?: string;
   phoneNumber?: string;
   officeAddress?: string;
+  location?: string;
   officeLocation?: { latitude: number | null; longitude: number | null };
   role?: string;
   accountType?: string;
@@ -46,8 +49,10 @@ type PendingOfficeLocation = {
   firstName?: string;
   lastName?: string;
   engineerId?: string;
+  prcNumber?: string;
   phoneNumber?: string;
   officeAddress?: string;
+  location?: string;
   role?: string;
   accountType?: string;
   officeLocation?: {
@@ -126,7 +131,7 @@ type UserOfficeLocationMarker = UserOfficeLocationMarkerPayload & {
   styleUrl: './dashboard-page.scss',
 })
 export class DashboardPage implements OnInit, OnDestroy {
-  activePanel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'sessionImage' | 'officeLocation' | 'network' | 'allSessionImages' = 'accounts';
+  activePanel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'sessionImage' | 'officeLocation' | 'network' | 'allSessionImages' | 'chat' = 'accounts';
   activeSessionFilter: 'all' | 'engineer' | 'user' = 'all';
   requestedTimePlaceholder = 'Date and Time';
   isOfficeAdmin = false;
@@ -303,14 +308,35 @@ export class DashboardPage implements OnInit, OnDestroy {
   selectedGalleryFilterUser: UserProfile | null = null;
   isLoadingGalleryImages = false;
 
+  // --- Chat Properties (Admin Monitoring) ---
+  searchPlaceholder = 'Search messages';
+  searchActive = false;
+  chats: Chat[] = [];
+  chatsSub?: Subscription;
+  messages: Message[] = [];
+  messagesSub?: Subscription;
+  presenceSub?: Subscription;
+  typingSub?: Subscription;
+  currentChatId: string | null = null;
+  activeChat: { id?: string; name?: string; } | null = null;
+  messageText = '';
+  activeChatPresence: any = null;
+  isOtherUserTyping = false;
+  private typingDebounceTimeoutId?: ReturnType<typeof setTimeout>;
+  private readonly typingDebounceMs = 220;
+  private searchTerm$ = new BehaviorSubject<string>('');
+
+  @ViewChild('messagesContainer') private messagesContainer?: ElementRef<HTMLElement>;
+
   originalDelteS3Key = false;
   withBoxesDelteS3Key = false;
 
   constructor(
     private firestore: Firestore,
-    private auth3: Auth3Service,
+    public auth3: Auth3Service,
     private imageStorage: ImageStorage,
     private cdr: ChangeDetectorRef,
+    private chatService: ChatService,
     @Inject(DOCUMENT) private document: Document,
     private injector: Injector
   ) {
@@ -417,11 +443,22 @@ export class DashboardPage implements OnInit, OnDestroy {
     console.log('[DashboardPage] isLoggedIn:', this.isLoggedIn);
     console.log('[DashboardPage] Current User ID:', this.currentUserId);
     this.loadCurrentUserOfficeMarkers();
+
+    // Load all chats for admin monitoring
+    this.loadAllChats();
   }
 
   ngOnDestroy(): void {
     this.closeSessionCardMenu();
     this.closeAccountProfileModal();
+    // Clean up chat subscriptions
+    this.chatsSub?.unsubscribe();
+    this.messagesSub?.unsubscribe();
+    this.presenceSub?.unsubscribe();
+    this.typingSub?.unsubscribe();
+    if (this.typingDebounceTimeoutId) {
+      clearTimeout(this.typingDebounceTimeoutId);
+    }
   }
 
   private async isCurrentUserAdmin(): Promise<boolean> {
@@ -2922,7 +2959,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     return image.fileName || image.filename || image.name || image.originalName || 'Img file name';
   }
 
-  setPanel(panel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'sessionImage' | 'officeLocation' | 'network' | 'allSessionImages') {
+  setPanel(panel: 'accounts' | 'softDeletedAccounts' | 'pending' | 'sessions' | 'sessionImage' | 'officeLocation' | 'network' | 'allSessionImages' | 'chat') {
     const previousPanel = this.activePanel;
     this.activePanel = panel;
 
@@ -2951,6 +2988,14 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
     if (panel === 'allSessionImages') {
       this.loadUserGalleryImages();
+    }
+    // When opening the chat panel, ensure chats are loaded for admin monitoring
+    if (panel === 'chat') {
+      try {
+        this.loadAllChats();
+      } catch (e) {
+        console.warn('[DashboardPage] loadAllChats failed', e);
+      }
     }
   }
 
@@ -3449,8 +3494,15 @@ export class DashboardPage implements OnInit, OnDestroy {
       timestamp: new Date().toISOString()
     });
 
-    // Note: Full chat functionality is available in user-dashboard-page
-    // This admin dashboard displays the selection without opening a chat
+    // For admin monitoring, open the chat view with this engineer (reuse existing logic)
+    try {
+      // attempt to open or create a chat with the engineer
+      this.openChatWithUser(event.engineer as any).catch((e) => {
+        console.warn('[DashboardPage] openChatWithUser failed', e);
+      });
+    } catch (e) {
+      console.warn('[DashboardPage] Could not open chat from map initiation', e);
+    }
   }
 
   /**
@@ -3839,5 +3891,309 @@ export class DashboardPage implements OnInit, OnDestroy {
     });
 
     return deduplicated;
+  }
+
+  // ==================== Chat Methods (Admin Monitoring) ====================
+
+  /**
+   * Load ALL chats from the system (admin monitoring view)
+   * Shows conversations between any users, not just current user
+   */
+  private loadAllChats(): void {
+    try {
+      this.chatsSub?.unsubscribe();
+    } catch {}
+
+    const currentUid = this.auth3.getCurrentUser()?.uid || '';
+    console.log('[DashboardPage] loadAllChats() start', {
+      currentUid,
+      isLoggedIn: this.isLoggedIn,
+      activePanel: this.activePanel,
+    });
+
+    // For admin monitoring, we need to get all chats from the collection
+    const chatsRef = collection(this.firestore, 'chats');
+    this.chatsSub = (collectionData(chatsRef, { idField: 'chatId' }) as Observable<Chat[]>).subscribe(
+      (rawChats) => {
+        console.log('[DashboardPage] All chats loaded (admin monitoring):', rawChats);
+
+        this.hydrateChatsForDisplay(rawChats || [], currentUid)
+          .then((hydratedChats) => {
+            this.chats = hydratedChats;
+            console.log('[DashboardPage] Chats hydrated successfully:', this.chats);
+            this.cdr.markForCheck();
+          })
+          .catch((error) => {
+            console.warn('[DashboardPage] Failed to hydrate chat previews:', error);
+            this.chats = (rawChats || []).map((chat) => ({
+              ...chat,
+              name: chat.name || chat.chatId,
+            }));
+            this.cdr.markForCheck();
+          });
+      },
+      (error) => {
+        console.error('[DashboardPage] Error loading all chats:', error);
+        this.chats = [];
+        this.cdr.markForCheck();
+      }
+    );
+  }
+
+  onSearch(value: string) {
+    const v = (value || '').toString();
+    this.searchTerm$.next(v);
+    this.searchActive = !!v.trim();
+  }
+
+  onSearchFocus() {
+    this.searchActive = true;
+  }
+
+  onMessageDraftChange(value: string): void {
+    const draft = (value || '').toString();
+    this.messageText = draft;
+    const hasDraft = draft.trim().length > 0;
+
+    if (this.typingDebounceTimeoutId) {
+      clearTimeout(this.typingDebounceTimeoutId);
+    }
+
+    this.typingDebounceTimeoutId = setTimeout(() => {
+      this.updateTypingState(hasDraft).catch((error) => {
+        console.warn('[DashboardPage] Debounced typing update failed:', error);
+      });
+    }, hasDraft ? this.typingDebounceMs : 0);
+  }
+
+  onMessageInputBlur(): void {
+    this.updateTypingState(false).catch((error) => {
+      console.warn('[DashboardPage] Failed to clear typing state on blur:', error);
+    });
+  }
+
+  isMessageDelivered(message: Message): boolean {
+    return Boolean(message?.deliveredAt || message?.timestamp);
+  }
+
+  getMessageStatusLabel(message: Message): 'Sent' | 'Delivered' | 'Read' {
+    if (message?.isRead) {
+      return 'Read';
+    }
+
+    if (this.isMessageDelivered(message)) {
+      return 'Delivered';
+    }
+
+    return 'Sent';
+  }
+
+  closeChatView() {
+    // If search is active, clear it and return to default sidebar layout.
+    if (this.searchActive) {
+      this.searchTerm$.next('');
+      this.searchActive = false;
+      return;
+    }
+
+    // otherwise close the chat panel
+    this.setPanel('network');
+  }
+
+  async openChatFromList(chat: Chat) {
+    const chatId = chat?.chatId || (chat as any)?.id;
+    if (!chatId) return;
+
+    const currentUid = this.auth3.getCurrentUser()?.uid || '';
+    const uid = currentUid;
+    console.log('[DashboardPage] openChatFromList() selected', {
+      chatId,
+      currentUid,
+      chatName: chat?.name,
+      participants: chat?.participants,
+      currentActivePanel: this.activePanel,
+    });
+
+    this.currentChatId = chatId;
+    this.activeChat = { id: chatId, name: chat.name || chatId };
+    this.messages = [];
+    this.isOtherUserTyping = false;
+
+    // ensure chat panel is visible when opening a conversation
+    try { this.setPanel('chat'); } catch (e) {}
+
+    if (this.messagesSub) this.messagesSub.unsubscribe();
+    if (this.presenceSub) this.presenceSub.unsubscribe();
+    if (this.typingSub) this.typingSub.unsubscribe();
+
+    this.messagesSub = this.chatService.getMessages(chatId).subscribe(async (msgs) => {
+      console.log('[DashboardPage] messages stream update', {
+        chatId,
+        messageCount: msgs?.length || 0,
+        firstMessageId: msgs?.[0]?.id || null,
+        firstMessageSender: msgs?.[0]?.senderId || null,
+      });
+      this.messages = msgs || [];
+      // scroll and mark as read for incoming messages
+      setTimeout(() => this.scrollToBottom(), 50);
+      if (chatId && uid) {
+        const unread = this.messages.filter((msg) => !msg.isRead && msg.senderId !== uid && !!msg.id);
+        for (const msg of unread) {
+          try {
+            await this.chatService.markMessageAsRead(chatId, msg.id!);
+          } catch (e) {
+            console.warn('[DashboardPage] markMessageAsRead failed', e);
+          }
+        }
+      }
+    }, (error) => {
+      console.error('[DashboardPage] messages stream error', {
+        chatId,
+        error,
+      });
+    });
+
+    console.log('[DashboardPage] messages subscription attached', {
+      chatId,
+      uid,
+    });
+
+    if (chatId && uid) {
+      this.subscribeToTypingState(chatId, uid);
+    }
+
+    // observe presence of other participant
+    const other = (chat.participants || []).find((p) => p !== uid) || null;
+    if (other) {
+      this.presenceSub = this.chatService.observeUserPresence(other).subscribe((p) => {
+        this.activeChatPresence = p || null;
+        this.cdr.markForCheck();
+      });
+
+      try {
+        const userDoc = await getDoc(doc(this.firestore, 'users', other));
+        const data = userDoc.exists() ? (userDoc.data() as any) : null;
+        const resolvedName = data ? `${data.firstName || ''} ${data.lastName || ''}`.trim() : '';
+        this.activeChat = { id: other, name: resolvedName || chat.name || other };
+      } catch (e) {
+        this.activeChat = { id: other, name: chat.name || other };
+      }
+    }
+
+    this.cdr.markForCheck();
+  }
+
+  async openChatWithUser(user: UserProfile) {
+    const currentUid = this.auth3.getCurrentUser()?.uid || '';
+    if (!currentUid) return;
+    if (!user?.id) {
+      console.warn('[DashboardPage] cannot start chat: user has no id', user);
+      return;
+    }
+
+    const chat = await this.chatService.createOrEnsureChat(currentUid, user.id || '');
+    await this.openChatFromList(chat);
+    this.activeChat = { id: user.id, name: this.getFullName(user) };
+    // observe presence for this user
+    if (user.id) {
+      if (this.presenceSub) this.presenceSub.unsubscribe();
+      this.presenceSub = this.chatService.observeUserPresence(user.id).subscribe((p) => {
+        this.activeChatPresence = p || null;
+      });
+    }
+    // set self presence online
+    const self = this.auth3.getCurrentUser()?.uid || '';
+    if (self) this.chatService.setUserPresence(self, true).catch(() => {});
+  }
+
+  async sendMessage(event?: Event) {
+    if (event) event.preventDefault();
+    const text = (this.messageText || '').trim();
+    if (!text || !this.currentChatId) return;
+    const senderId = this.auth3.getCurrentUser()?.uid || '';
+    if (!senderId) return;
+    try {
+      if (this.typingDebounceTimeoutId) {
+        clearTimeout(this.typingDebounceTimeoutId);
+        this.typingDebounceTimeoutId = undefined;
+      }
+      await this.updateTypingState(false);
+      await this.chatService.sendMessage(this.currentChatId, { senderId, text });
+      this.messageText = '';
+      setTimeout(() => this.scrollToBottom(), 50);
+    } catch (e) {
+      console.error('[DashboardPage] sendMessage failed', e);
+    }
+  }
+
+  private async hydrateChatsForDisplay(rawChats: Chat[], currentUid: string): Promise<Chat[]> {
+    const hydratedChats = await Promise.all(
+      (rawChats || []).map(async (chat) => {
+        const otherUserId = (chat.participants || []).find((participantId) => participantId !== currentUid) || '';
+        let chatName = (chat.name || '').trim();
+
+        if (!chatName && otherUserId) {
+          try {
+            const otherParticipant = await this.chatService.getOtherParticipant(chat.chatId, currentUid);
+            chatName = this.composeUserDisplayName(otherParticipant) || otherParticipant?.name || otherUserId;
+          } catch {
+            chatName = otherUserId;
+          }
+        }
+
+        return {
+          ...chat,
+          name: chatName || chat.chatId,
+        };
+      })
+    );
+
+    return hydratedChats.sort(
+      (a, b) => this.resolveTimestampToMillis(b.timestamp) - this.resolveTimestampToMillis(a.timestamp)
+    );
+  }
+
+  private subscribeToTypingState(chatId: string, currentUid: string): void {
+    try {
+      this.typingSub?.unsubscribe();
+    } catch {}
+
+    this.typingSub = this.chatService.observeTyping(chatId).subscribe((typingStates: TypingState[]) => {
+      this.isOtherUserTyping = (typingStates || []).some(
+        (state) => state.userId !== currentUid && state.isTyping
+      );
+    });
+  }
+
+  private async updateTypingState(isTyping: boolean): Promise<void> {
+    const chatId = this.currentChatId;
+    const currentUid = this.auth3.getCurrentUser()?.uid || '';
+    if (!chatId || !currentUid) return;
+
+    try {
+      await this.chatService.setTypingState(chatId, currentUid, isTyping);
+    } catch (error) {
+      console.warn('[DashboardPage] Unable to update typing state:', error);
+    }
+  }
+
+  private scrollToBottom() {
+    try {
+      const el = this.messagesContainer?.nativeElement;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  private composeUserDisplayName(user: Partial<UserProfile> | null | undefined): string {
+    if (!user) {
+      return '';
+    }
+
+    const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim();
+    return fullName || user.email || '';
   }
 }
