@@ -267,7 +267,7 @@ service cloud.firestore {
 
     // ========== DENY ALL OTHER ACCESS ==========
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
   }
 }

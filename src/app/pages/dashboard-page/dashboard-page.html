@@ -958,10 +958,17 @@
 
 						<ng-template #chatsList>
 							<ng-container *ngIf="chats && chats.length; else noChatsList">
-								<li class="chat-sidebar__item" *ngFor="let c of chats" (click)="openChatFromList(c)" [class.chat-sidebar__item--active]="currentChatId === c.chatId">
+								<li class="chat-sidebar__item"
+									*ngFor="let c of chats"
+									(click)="onChatSidebarItemSelect(c, 'click'); $event.stopPropagation()"
+									tabindex="0"
+									role="button"
+									(keydown.enter)="onChatSidebarItemSelect(c, 'enter'); $event.preventDefault()"
+									(keydown.space)="$event.preventDefault(); onChatSidebarItemSelect(c, 'space')"
+									[class.chat-sidebar__item--active]="currentChatId === (c.chatId || $any(c).id)">
 									<div class="chat-sidebar__avatar"></div>
 									<div class="chat-sidebar__meta">
-										<span class="chat-sidebar__name">{{ c.name || c.chatId }}</span>
+										<span class="chat-sidebar__name">{{ c.name || c.chatId || $any(c).id }}</span>
 										<span class="chat-sidebar__preview">{{ c.lastMessage || '' }}</span>
 									</div>
 									<span class="chat-sidebar__time">{{ c.timestamp ? (c.timestamp.toDate ? (c.timestamp.toDate() | date:'short') : c.timestamp) : '' }}</span>
@@ -984,10 +991,10 @@
 							<div>
 								<span class="chat-main__name">{{ activeChat.name || 'Select a chat' }}</span>
 								<span class="chat-main__status">
-									<span class="presence-dot" [class.online]="activeChatPresence?.online"></span>
-									<span class="chat-main__typing" *ngIf="isOtherUserTyping">Typing...</span>
-									<span *ngIf="!isOtherUserTyping && activeChatPresence?.online">Online</span>
-									<span *ngIf="!isOtherUserTyping && !activeChatPresence?.online">Last seen: {{ activeChatPresence?.lastSeen?.toDate ? (activeChatPresence.lastSeen.toDate() | date:'short') : (activeChatPresence?.lastSeen || '') }}</span>
+								  <span class="presence-dot" [class.online]="activeChatPresence?.online"></span>
+								  <span class="chat-main__typing" *ngIf="isOtherUserTyping">Typing...</span>
+								  <span *ngIf="!isOtherUserTyping && activeChatPresence?.online">Online</span>
+								  <span *ngIf="!isOtherUserTyping && !activeChatPresence?.online">Last seen: {{ activeChatPresence?.lastSeen?.toDate ? (activeChatPresence.lastSeen.toDate() | date:'short') : (activeChatPresence?.lastSeen || '') }}</span>
 								</span>
 							</div>
 						</div>
@@ -997,7 +1004,7 @@
 									<path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.11.37 2.3.56 3.53.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.4 21 3 13.6 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.23.19 2.42.56 3.53a1 1 0 0 1-.24 1.01z"/>
 								</svg>
 							</button>
-							<button class="chat-main__action chat-main__action--menu" type="button" aria-label="More actions">
+							<button class="chat-main__action chat-main__action--menu" type="button" aria-label="Open conversation overview" (click)="openChatOverviewModal()">
 								<span></span>
 								<span></span>
 								<span></span>
@@ -1011,11 +1018,11 @@
 									<div class="chat-message__avatar" *ngIf="msg.senderId !== (auth3.getCurrentUser()?.uid || '')"></div>
 									<div class="chat-message__bubble">{{ msg.text }}</div>
 									<div class="chat-message__meta">
-										<span class="chat-message__time">{{ msg.timestamp?.toDate ? (msg.timestamp.toDate() | date:'shortTime') : '' }}</span>
-										<ng-container *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')">
-											<span class="chat-message__receipt">{{ msg.isRead ? '✓✓' : (isMessageDelivered(msg) ? '✓✓' : '✓') }}</span>
-											<span class="chat-message__status-label" [class.is-read]="msg.isRead">{{ getMessageStatusLabel(msg) }}</span>
-										</ng-container>
+									  <span class="chat-message__time">{{ msg.timestamp?.toDate ? (msg.timestamp.toDate() | date:'shortTime') : '' }}</span>
+									  <ng-container *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')">
+										<span class="chat-message__receipt">{{ msg.isRead ? '✓✓' : (isMessageDelivered(msg) ? '✓✓' : '✓') }}</span>
+										<span class="chat-message__status-label" [class.is-read]="msg.isRead">{{ getMessageStatusLabel(msg) }}</span>
+									  </ng-container>
 									</div>
 									<div class="chat-message__avatar" *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')"></div>
 								</div>
@@ -1023,10 +1030,21 @@
 						</ng-container>
 						<ng-template #empty>
 							<p class="empty-state">No messages yet.</p>
+							<div class="chat-main__input chat-main__input--empty">
+								<form (submit)="sendMessage($event)">
+									<button type="button" class="chat-main__attach" title="Attach file" aria-label="Attach file">
+										<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+											<path d="M7.5 2.5C6.1 2.5 5 3.6 5 5v10c0 1.4 1.1 2.5 2.5 2.5 1.4 0 2.5-1.1 2.5-2.5V5.625c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5V15" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+										</svg>
+									</button>
+									<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
+									<button type="submit" class="chat-main__send"></button>
+								</form>
+							</div>
 						</ng-template>
 					</div>
-					<form class="chat-main__input" *ngIf="currentChatId" (submit)="sendMessage($event)">
-						<button type="button" class="chat-main__attach" title="Attach file" aria-label="Attach file">
+					<form class="chat-main__input" *ngIf="messages && messages.length" (submit)="sendMessage($event)">
+						<button type="button" class="chat-main__attach" title="Share session" aria-label="Share session" (click)="openSessionShareModal(); $event.preventDefault()">
 							<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
 								<path d="M7.5 2.5C6.1 2.5 5 3.6 5 5v10c0 1.4 1.1 2.5 2.5 2.5 1.4 0 2.5-1.1 2.5-2.5V5.625c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5V15" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 							</svg>
@@ -1036,17 +1054,18 @@
 					</form>
 				</section>
 
-					<section *ngIf="!activeChat" class="chat-main__empty">
+				<section *ngIf="!activeChat" class="chat-main__empty">
+					<!-- <p>Please select a user or engineer to start chatting.</p> -->
 					<header class="chat-main__header">
 						<div class="chat-main__user">
 							<div class="chat-main__avatar"></div>
 							<div>
 								<span class="chat-main__name">{{ 'Select a chat' }}</span>
 								<span class="chat-main__status">
-									<span class="presence-dot" [class.online]="activeChatPresence?.online"></span>
-									<span class="chat-main__typing" *ngIf="isOtherUserTyping">Typing...</span>
-									<span *ngIf="!isOtherUserTyping && activeChatPresence?.online">Online</span>
-									<span *ngIf="!isOtherUserTyping && !activeChatPresence?.online">Last seen: {{ activeChatPresence?.lastSeen?.toDate ? (activeChatPresence.lastSeen.toDate() | date:'short') : (activeChatPresence?.lastSeen || '') }}</span>
+								  <span class="presence-dot" [class.online]="activeChatPresence?.online"></span>
+								  <span class="chat-main__typing" *ngIf="isOtherUserTyping">Typing...</span>
+								  <span *ngIf="!isOtherUserTyping && activeChatPresence?.online">Online</span>
+								  <span *ngIf="!isOtherUserTyping && !activeChatPresence?.online">Last seen: {{ activeChatPresence?.lastSeen?.toDate ? (activeChatPresence.lastSeen.toDate() | date:'short') : (activeChatPresence?.lastSeen || '') }}</span>
 								</span>
 							</div>
 						</div>
@@ -1056,7 +1075,7 @@
 									<path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.11.37 2.3.56 3.53.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.4 21 3 13.6 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.23.19 2.42.56 3.53a1 1 0 0 1-.24 1.01z"/>
 								</svg>
 							</button>
-							<button class="chat-main__action chat-main__action--menu" type="button" aria-label="More actions">
+							<button class="chat-main__action chat-main__action--menu" type="button" aria-label="Open conversation overview" (click)="openChatOverviewModal()">
 								<span></span>
 								<span></span>
 								<span></span>
@@ -1064,10 +1083,80 @@
 						</div>
 					</header>
 					<div class="chat-main__messages" #messagesContainer>
-						<p class="empty-state">Please select a chat to view messages.</p>
+						<ng-container *ngIf="messages && messages.length; else empty">
+							<ng-container *ngFor="let msg of messages">
+								<div class="chat-message" [ngClass]="msg.senderId === (auth3.getCurrentUser()?.uid || '') ? 'chat-message--right' : 'chat-message--left'">
+									<div class="chat-message__avatar" *ngIf="msg.senderId !== (auth3.getCurrentUser()?.uid || '')"></div>
+									<div class="chat-message__bubble">{{ msg.text }}</div>
+									<div class="chat-message__meta">
+									  <span class="chat-message__time">{{ msg.timestamp?.toDate ? (msg.timestamp.toDate() | date:'shortTime') : '' }}</span>
+									  <ng-container *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')">
+										<span class="chat-message__receipt">{{ msg.isRead ? '✓✓' : (isMessageDelivered(msg) ? '✓✓' : '✓') }}</span>
+										<span class="chat-message__status-label" [class.is-read]="msg.isRead">{{ getMessageStatusLabel(msg) }}</span>
+									  </ng-container>
+									</div>
+									<div class="chat-message__avatar" *ngIf="msg.senderId === (auth3.getCurrentUser()?.uid || '')"></div>
+								</div>
+							</ng-container>
+						</ng-container>
+						<ng-template #empty>
+							<p class="empty-state">No messages yet.</p>
+						</ng-template>
 					</div>
+					<!-- <form class="chat-main__input" (submit)="sendMessage($event)">
+							<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
+							<button type="submit" class="chat-main__send"></button>
+					</form> -->
+					<form class="chat-main__input" *ngIf="messages && messages.length" (submit)="sendMessage($event)">
+						<button type="button" class="chat-main__attach" title="Attach file" aria-label="Attach file">
+							<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+								<path d="M7.5 2.5C6.1 2.5 5 3.6 5 5v10c0 1.4 1.1 2.5 2.5 2.5 1.4 0 2.5-1.1 2.5-2.5V5.625c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5V15" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+							</svg>
+						</button>
+						<input type="text" placeholder="Type a message" [value]="messageText" (input)="onMessageDraftChange($any($event.target).value)" (blur)="onMessageInputBlur()" />
+						<button type="submit" class="chat-main__send"></button>
+					</form>
 				</section>
 			</section>
+
+			<div class="chat-overview-overlay" *ngIf="showChatOverviewModal" (click)="closeChatOverviewModal()" aria-modal="true" role="dialog" aria-label="Conversation overview">
+				<div class="chat-overview-modal" (click)="$event.stopPropagation()">
+					<div class="chat-overview-card chat-overview-card--summary">
+						<div class="chat-overview-card__header">
+							<span class="chat-overview-card__icon" aria-hidden="true">
+								<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+									<path d="M4 17l5-5 4 4 7-7" />
+									<path d="M4 17h16" />
+								</svg>
+							</span>
+							<h3>Conversation overview</h3>
+						</div>
+						<div class="chat-overview-card__body chat-overview-card__body--centered">
+							<div class="chat-overview-card__value">{{ chatOverviewTotalMessages }}</div>
+							<div class="chat-overview-card__label">Total Messages</div>
+						</div>
+					</div>
+
+					<div class="chat-overview-card chat-overview-card--users">
+						<div class="chat-overview-card__header">
+							<span class="chat-overview-card__icon chat-overview-card__icon--users" aria-hidden="true">
+								<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+									<path d="M8 11a3 3 0 1 0-0.001-6.001A3 3 0 0 0 8 11z" />
+									<path d="M16 11a2.5 2.5 0 1 0-0.001-5.001A2.5 2.5 0 0 0 16 11z" />
+									<path d="M3.5 19c0-2.485 2.462-4.5 5.5-4.5s5.5 2.015 5.5 4.5" />
+									<path d="M13.5 19c0-2 1.79-3.5 4.5-3.5s4.5 1.5 4.5 3.5" />
+								</svg>
+							</span>
+							<h3>Users</h3>
+						</div>
+						<div class="chat-overview-users">
+							<div class="chat-overview-user" *ngFor="let participant of chatOverviewParticipants">
+								{{ participant.name }}
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
 
 			<section class="network-panel" *ngIf="activePanel === 'network'" style="background-color: #ffffff;">
 				<div class="map-view">
@@ -1761,9 +1850,22 @@
 						</div>
 
 						<!-- Gallery Strip (now inside layout so sidebar can span both rows) -->
-						<div class="inspection-gallery-strip">
-							<div class="inspection-gallery-strip__header">
-								<h3>Session Gallery ({{ selectedSessionImages.length }})</h3>
+						<div class="inspection-gallery-strip" [class.inspection-gallery-strip--restore]="!inspectionGalleryVisible">
+							<div class="inspection-gallery-strip__header" [class.inspection-gallery-strip__header--restore]="!inspectionGalleryVisible">
+								<div class="inspection-gallery-strip__title-wrap">
+									<h3>Session Gallery ({{ selectedSessionImages.length }})</h3>
+									<div class="inspection-gallery-strip__toggle" aria-label="Toggle session gallery visibility">
+										<span>Show</span>
+										<label class="switch">
+											<input
+												type="checkbox"
+												[checked]="inspectionGalleryVisible"
+												(change)="onInspectionGalleryVisibilityToggleChange($any($event.target).checked)"
+											/>
+											<span class="slider round"></span>
+										</label>
+									</div>
+								</div>
 								<div class="inspection-gallery-strip__toggle" aria-label="Toggle gallery mode">
 									<span>Show boxes</span>
 									<label class="switch">
@@ -1777,7 +1879,7 @@
 									</label>
 								</div>
 							</div>
-							<div class="gallery-cards-container">
+							<div class="gallery-cards-container" *ngIf="inspectionGalleryVisible">
 								<div
 									class="session-image-card inspection-card"
 									*ngFor="let image of selectedSessionImages; let imgIdx = index"

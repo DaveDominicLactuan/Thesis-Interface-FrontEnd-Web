@@ -59,6 +59,9 @@ type PendingOfficeLocation = {
     latitude: number | null;
     longitude: number | null;
   };
+  // Legacy/alternate flattened coordinates that may appear on pending marker docs
+  latitude?: number | null;
+  longitude?: number | null;
   status?: string;
   createdAt?: Timestamp | Date | string | null;
 };
@@ -153,6 +156,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   selectedSessionImage: SessionImageAsset | null = null;
   selectedSessionImages: SessionImageAsset[] = [];
   sessionImageDisplayMode: 'original' | 'withBoxes' = 'original';
+  inspectionGalleryVisible = true;
   inspectionDropdownType = 'Horizontal';
   inspectionDropdownShape = 'Straight';
   inspectionDropdownSeverity = 'Minor';
@@ -311,6 +315,8 @@ export class DashboardPage implements OnInit, OnDestroy {
   // --- Chat Properties (Admin Monitoring) ---
   searchPlaceholder = 'Search messages';
   searchActive = false;
+  showChatOverviewModal = false;
+  chatOverviewParticipants: Array<{ id: string; name: string }> = [];
   chats: Chat[] = [];
   chatsSub?: Subscription;
   messages: Message[] = [];
@@ -318,6 +324,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   presenceSub?: Subscription;
   typingSub?: Subscription;
   currentChatId: string | null = null;
+  currentChatParticipants: string[] = [];
   activeChat: { id?: string; name?: string; } | null = null;
   messageText = '';
   activeChatPresence: any = null;
@@ -2257,6 +2264,14 @@ export class DashboardPage implements OnInit, OnDestroy {
 
       snapshot.forEach((markerDoc) => {
         const markerData: any = markerDoc.data();
+        // Normalize latitude/longitude from possible shapes (officeLocation, location, top-level fields)
+        const rawLat = markerData?.officeLocation?.latitude ?? markerData?.location?.latitude ?? markerData?.latitude ?? markerData?.lat ?? null;
+        const rawLng = markerData?.officeLocation?.longitude ?? markerData?.location?.longitude ?? markerData?.longitude ?? markerData?.lng ?? markerData?.lon ?? null;
+        const parsedLat = rawLat === null || rawLat === undefined ? null : Number(rawLat);
+        const parsedLng = rawLng === null || rawLng === undefined ? null : Number(rawLng);
+        const finalLat = Number.isFinite(parsedLat) ? parsedLat : null;
+        const finalLng = Number.isFinite(parsedLng) ? parsedLng : null;
+
         pendingMarkers.push({
           docId: markerDoc.id,
           data: {
@@ -2269,9 +2284,12 @@ export class DashboardPage implements OnInit, OnDestroy {
             role: markerData['role'] || pendingAccountSnapshot?.role || pendingAccountSnapshot?.accountType || '',
             accountType: markerData['accountType'] || pendingAccountSnapshot?.accountType || '',
             officeLocation: {
-              latitude: markerData['officeLocation']?.latitude ?? markerData['latitude'] ?? null,
-              longitude: markerData['officeLocation']?.longitude ?? markerData['longitude'] ?? null,
+              latitude: finalLat,
+              longitude: finalLng,
             },
+            // Also include legacy top-level numeric lat/lng for compatibility
+            latitude: finalLat,
+            longitude: finalLng,
             status: markerData['status'] || 'pending',
             userID: markerData['userID'] || pendingAccountId,
           }
@@ -2395,6 +2413,13 @@ export class DashboardPage implements OnInit, OnDestroy {
               latitude: officeMarkerPayloadBase.latitude,
               longitude: officeMarkerPayloadBase.longitude,
             },
+            // Maintain compatibility with pending marker shape and other consumers
+            location: {
+              latitude: officeMarkerPayloadBase.latitude,
+              longitude: officeMarkerPayloadBase.longitude,
+            },
+            latitude: officeMarkerPayloadBase.latitude,
+            longitude: officeMarkerPayloadBase.longitude,
             createdAt: serverTimestamp(),
           });
 
@@ -2420,6 +2445,12 @@ export class DashboardPage implements OnInit, OnDestroy {
                 latitude: officeMarkerPayloadBase.latitude,
                 longitude: officeMarkerPayloadBase.longitude,
               },
+              location: {
+                latitude: officeMarkerPayloadBase.latitude,
+                longitude: officeMarkerPayloadBase.longitude,
+              },
+              latitude: officeMarkerPayloadBase.latitude,
+              longitude: officeMarkerPayloadBase.longitude,
               // Track original intended owner for later reconciliation
               migratedForUserID: finalUserId,
               createdAt: serverTimestamp(),
@@ -2837,6 +2868,10 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   onInspectionGalleryToggleChange(checked: boolean): void {
     this.setSessionImageDisplayMode(checked ? 'withBoxes' : 'original');
+  }
+
+  onInspectionGalleryVisibilityToggleChange(checked: boolean): void {
+    this.inspectionGalleryVisible = checked;
   }
 
   getInspectionGalleryImageUrl(image: SessionImageAsset): string | null {
@@ -3927,6 +3962,7 @@ export class DashboardPage implements OnInit, OnDestroy {
             console.warn('[DashboardPage] Failed to hydrate chat previews:', error);
             this.chats = (rawChats || []).map((chat) => ({
               ...chat,
+              chatId: this.resolveChatId(chat) || chat.chatId || (chat as any).id,
               name: chat.name || chat.chatId,
             }));
             this.cdr.markForCheck();
@@ -4000,9 +4036,64 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.setPanel('network');
   }
 
+  openSessionShareModal(): void {
+    console.log('[DashboardPage] openSessionShareModal() called from chat main', {
+      activeChatId: this.currentChatId,
+      activeChatName: this.activeChat?.name || null,
+      messagesCount: this.messages.length,
+    });
+  }
+
+  async openChatOverviewModal(): Promise<void> {
+    const chatId = this.currentChatId;
+    const participantIds = (this.currentChatParticipants || []).filter(Boolean);
+
+    if (!chatId || participantIds.length === 0) {
+      return;
+    }
+
+    const resolvedParticipants = await Promise.all(
+      participantIds.slice(0, 2).map(async (participantId) => ({
+        id: participantId,
+        name: await this.resolveUserDisplayNameById(participantId),
+      }))
+    );
+
+    this.chatOverviewParticipants = resolvedParticipants;
+    this.showChatOverviewModal = true;
+    this.cdr.markForCheck();
+  }
+
+  closeChatOverviewModal(): void {
+    this.showChatOverviewModal = false;
+  }
+
+  get chatOverviewTotalMessages(): number {
+    return this.messages.length;
+  }
+
+  onChatSidebarItemSelect(chat: Chat, trigger: 'click' | 'enter' | 'space' = 'click'): void {
+    const resolvedChatId = this.resolveChatId(chat);
+    console.log('[DashboardPage] chat-sidebar__item selected', {
+      trigger,
+      resolvedChatId,
+      chatId: chat?.chatId || null,
+      fallbackId: (chat as any)?.id || null,
+      chatName: chat?.name || null,
+      participants: chat?.participants || [],
+      currentActivePanel: this.activePanel,
+      previousCurrentChatId: this.currentChatId,
+    });
+
+    void this.openChatFromList(chat);
+  }
+
   async openChatFromList(chat: Chat) {
-    const chatId = chat?.chatId || (chat as any)?.id;
-    if (!chatId) return;
+    const chatId = this.resolveChatId(chat);
+    if (!chatId) {
+      console.warn('[DashboardPage] openChatFromList() aborted: chat has no chatId/id', chat);
+      return;
+    }
 
     const currentUid = this.auth3.getCurrentUser()?.uid || '';
     const uid = currentUid;
@@ -4015,6 +4106,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     });
 
     this.currentChatId = chatId;
+    this.currentChatParticipants = [...(chat.participants || [])];
     this.activeChat = { id: chatId, name: chat.name || chatId };
     this.messages = [];
     this.isOtherUserTyping = false;
@@ -4092,6 +4184,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
 
     const chat = await this.chatService.createOrEnsureChat(currentUid, user.id || '');
+    this.currentChatParticipants = [...(chat.participants || [currentUid, user.id || ''])];
     await this.openChatFromList(chat);
     this.activeChat = { id: user.id, name: this.getFullName(user) };
     // observe presence for this user
@@ -4129,6 +4222,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   private async hydrateChatsForDisplay(rawChats: Chat[], currentUid: string): Promise<Chat[]> {
     const hydratedChats = await Promise.all(
       (rawChats || []).map(async (chat) => {
+        const resolvedChatId = this.resolveChatId(chat) || '';
         const otherUserId = (chat.participants || []).find((participantId) => participantId !== currentUid) || '';
         let chatName = (chat.name || '').trim();
 
@@ -4143,7 +4237,8 @@ export class DashboardPage implements OnInit, OnDestroy {
 
         return {
           ...chat,
-          name: chatName || chat.chatId,
+          chatId: resolvedChatId,
+          name: chatName || resolvedChatId || chat.chatId,
         };
       })
     );
@@ -4151,6 +4246,15 @@ export class DashboardPage implements OnInit, OnDestroy {
     return hydratedChats.sort(
       (a, b) => this.resolveTimestampToMillis(b.timestamp) - this.resolveTimestampToMillis(a.timestamp)
     );
+  }
+
+  private resolveChatId(chat: Chat | null | undefined): string | null {
+    const chatId = chat?.chatId || (chat as any)?.id;
+    if (!chatId || typeof chatId !== 'string') {
+      return null;
+    }
+
+    return chatId;
   }
 
   private subscribeToTypingState(chatId: string, currentUid: string): void {
@@ -4195,5 +4299,25 @@ export class DashboardPage implements OnInit, OnDestroy {
 
     const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim();
     return fullName || user.email || '';
+  }
+
+  private async resolveUserDisplayNameById(userId: string): Promise<string> {
+    const cachedUser = this.latestUserProfiles.find((user) => (user.id || user.userID) === userId) || null;
+    if (cachedUser) {
+      return this.getFullName(cachedUser);
+    }
+
+    try {
+      const userDoc = await getDoc(doc(this.firestore, 'users', userId));
+      if (!userDoc.exists()) {
+        return userId || 'Unknown user';
+      }
+
+      const userData = userDoc.data() as UserProfile;
+      return this.getFullName(userData) || userData.email || userId || 'Unknown user';
+    } catch (error) {
+      console.warn('[DashboardPage] Unable to resolve user name for chat overview', { userId, error });
+      return userId || 'Unknown user';
+    }
   }
 }
