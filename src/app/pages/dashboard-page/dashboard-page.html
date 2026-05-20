@@ -1680,14 +1680,13 @@
 										<img class="session-card__arrow-icon" src="/images/right-arrow.png" alt="" />
 									</span>
 								</div>
-								<button
-									class="session-card__menu session-card__menu-button"
-									type="button"
-									aria-label="Session options"
-									(click)="toggleSessionCardMenu(session, $event); $event.stopPropagation()"
-								>
-									⋮
-								</button>
+								<img
+									*ngIf="session.engineerCheckedSession"
+									class="engineer-check-badge"
+									src="/engineerCheck.png"
+									alt="Engineer checked"
+									aria-label="Engineer has reviewed this session"
+								/>
 							</div>
 							<div class="session-card__footer">
 								<div class="session-card__meta">
@@ -1919,7 +1918,7 @@
 									<div class="image-title" [title]="getImageFileName(selectedSessionImage)">
 										{{ getInspectionSelectedImageTitle() }}
 									</div>
-									<div class="toggle-wrapper inspection-toggle-wrapper">
+									<!-- <div class="toggle-wrapper inspection-toggle-wrapper">
 										<label class="switch" aria-label="Toggle image mode">
 											<input
 												type="checkbox"
@@ -1929,7 +1928,7 @@
 											/>
 											<span class="slider round"></span>
 										</label>
-									</div>
+									</div> -->
 								</div>
 
 								<div class="form-group">

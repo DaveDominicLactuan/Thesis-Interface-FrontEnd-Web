@@ -2505,6 +2505,7 @@ W
 	align-items: center;
 	gap: 14px;
 	min-width: 0;
+	width: 180px;
 }
 
 .session-card__name {
@@ -2557,6 +2558,16 @@ W
 
 .session-card__menu-button:hover {
 	color: #111111;
+}
+
+.engineer-check-badge {
+	width: 28px;
+	height: 28px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	margin-left: auto;
 }
 
 .session-card__menu-popup {
@@ -4756,7 +4767,17 @@ W
 .inspection-login-form { border-radius:12px; padding:12px; border:1px solid #f2e2d7; background:#fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03); }
 
 .inspection-title-wrapper { margin-bottom: 4px; }
-.inspection-title-wrapper .image-title { font-weight:700; font-size:14px; color:#111827; max-width: 192px; }
+.inspection-title-wrapper .image-title {
+	font-weight: 700;
+	font-size: 14px;
+	color: #111827;
+	display: block;
+	max-width: 240px;
+	width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 
 .inspection-sidebar .notes-panel { border-radius:10px; border:1px solid #f3ded0; background:#fffaf6; }
 
@@ -5145,11 +5166,13 @@ W
 }
 
 .inspection-gallery-strip__header--restore {
-	width: 94.9%;
+	width: 101.5%;
 	height: 35px;
 	background: rgba(255, 255, 255, 0.96);
 	padding: 8px 10px;
-	border-radius: 10px;
+	// border-radius: 10px;
+	border-top-left-radius: 10px;
+	border-top-right-radius: 10px;
 	box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
 	border: 1px solid #eef1f4;
 }

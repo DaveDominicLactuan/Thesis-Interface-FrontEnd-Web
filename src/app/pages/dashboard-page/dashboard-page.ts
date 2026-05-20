@@ -78,6 +78,7 @@ type SessionImage = {
   imageUrls?: string[];
   images?: string[];
   originalUrl?: string;
+  engineerCheckedSession?: boolean;
 };
 
 type SessionImageAsset = {
@@ -2589,72 +2590,111 @@ export class DashboardPage implements OnInit, OnDestroy {
         perKeyMatches,
       });
 
+      // Ensure we produce exactly one (ordered) image entry per imageKey in the session
+      const imagesOrderedByKey = imageKeys.map((key) => {
+        const found = matchedImages.find((m) => ((m.filename || m.fileName || '').trim()) === key);
+        if (found) return found;
+        // Placeholder minimal object when an asset for the key isn't available in memory
+        return { filename: key, fileName: key, id: undefined } as SessionImageAsset;
+      });
+
       const hydratedImages = await Promise.all(
-        matchedImages.map(async (image) => {
+        imagesOrderedByKey.map(async (image) => {
+          // If this is a placeholder (no id and no URLs), return a minimal object
           const imageIdentifier = image.id || image.filename || image.fileName || 'unknown-image';
 
-          const original = await this.checkAndFetchS3Variant(image, 'original', imageIdentifier);
-          const withBoxes = await this.checkAndFetchS3Variant(image, 'withBoxes', imageIdentifier);
+          const original = image.id ? await this.checkAndFetchS3Variant(image, 'original', imageIdentifier) : null;
 
-          // Ensure we generate a withBoxes data URL in-memory when prediction boxes exist
-          let finalOriginal = original || image.imageUrl || image.originalUrl || '';
-          let finalWithBoxes = withBoxes || (image as any).withBoxes || '';
+          // Do NOT fetch the withBoxes variant from S3 when loading session images.
+          // Use any existing in-doc `withBoxes` data URL or generate from the `original`+`boxes` below.
+          const withBoxes = (image as any).withBoxes || null;
 
-          try {
-            const prediction = (image as any).prediction || (image as any).rawPrediction || undefined;
-            const boxes = (image as any).boxes || (prediction && Array.isArray(prediction.boxes) ? prediction.boxes : undefined);
-            const maskW = (prediction && (prediction.maskWidth || prediction.maskW)) || 128;
-            const maskH = (prediction && (prediction.maskHeight || prediction.maskH)) || 128;
+          let finalOriginal = original || (image as any).imageUrl || (image as any).originalUrl || '';
+          let finalWithBoxes = withBoxes || '';
 
-            if (boxes && Array.isArray(boxes) && boxes.length > 0) {
-              const needsGeneration = !finalWithBoxes || !finalWithBoxes.startsWith('data:');
-              if (needsGeneration && finalOriginal) {
-                try {
-                  const boxesToDraw = boxes.map((b: any) => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
-                  const drawn = await this.drawBoxesOnImage(finalOriginal, boxesToDraw, maskW, maskH);
-                  if (drawn) {
-                    // attempt to shrink to reasonable size
-                    try { finalWithBoxes = await this.shrinkDataUrlToBytes(drawn, this.imageStorage ? this.imageStorage['FIRESTORE_DOC_MAX_BYTES'] || 900000 : 900000, 4000); } catch { finalWithBoxes = drawn; }
-                    (image as any).boxes = boxesToDraw;
+          if (image.id) {
+            try {
+              const prediction = (image as any).prediction || (image as any).rawPrediction || undefined;
+              const boxes = (image as any).boxes || (prediction && Array.isArray(prediction.boxes) ? prediction.boxes : undefined);
+              const maskW = (prediction && (prediction.maskWidth || prediction.maskW)) || 128;
+              const maskH = (prediction && (prediction.maskHeight || prediction.maskH)) || 128;
 
-                    // Optionally upload a boxed image to S3 and update the Firestore image doc
-                    try {
-                      if (session.userId && image.id && typeof this.imageStorage.uploadSessionImageWithBoxes === 'function') {
-                        const filenameForUpload = image.filename || image.fileName || image.name || image.id;
-                        const uploadRes = await this.imageStorage.uploadSessionImageWithBoxes(finalWithBoxes, session.id || '', filenameForUpload);
-                        if (uploadRes && uploadRes.s3Key) {
-                          try {
-                            await updateDoc(doc(this.firestore, 'users', session.userId, 'images', image.id), {
-                              withBoxesS3Key: uploadRes.s3Key,
-                              withBoxesS3Url: uploadRes.url || null,
-                            });
-                          } catch (udErr) {
-                            console.warn('[DashboardPage] Failed to update Firestore image doc with withBoxes S3 info', udErr);
+              if (boxes && Array.isArray(boxes) && boxes.length > 0) {
+                console.log('[DashboardPage] boxes found for image', imageIdentifier, boxes);
+                const needsGeneration = !finalWithBoxes || !finalWithBoxes.startsWith('data:');
+                if (needsGeneration && finalOriginal) {
+                  try {
+                    const boxesToDraw = boxes.map((b: any) => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
+
+                    // Ensure we have a data URL to draw on. If finalOriginal is not a data URL,
+                    // try to convert/fetch it into a data URL before drawing.
+                    let sourceForDrawing = finalOriginal;
+                    if (!sourceForDrawing.startsWith('data:')) {
+                      try {
+                        const ensured = await this.ensureDataUrl(sourceForDrawing, imageIdentifier);
+                        if (ensured) {
+                          sourceForDrawing = ensured;
+                        } else {
+                          console.warn('[DashboardPage] Unable to convert original image to data URL for drawing, skipping generation for', imageIdentifier);
+                          finalWithBoxes = finalOriginal;
+                        }
+                      } catch (ensureErr) {
+                        console.warn('[DashboardPage] ensureDataUrl failed for', imageIdentifier, ensureErr);
+                        finalWithBoxes = finalOriginal;
+                      }
+                    }
+
+                    if (sourceForDrawing && sourceForDrawing.startsWith('data:')) {
+                      const drawn = await this.drawBoxesOnImage(sourceForDrawing, boxesToDraw, maskW, maskH);
+                      if (drawn) {
+                        try { finalWithBoxes = await this.shrinkDataUrlToBytes(drawn, this.imageStorage ? this.imageStorage['FIRESTORE_DOC_MAX_BYTES'] || 900000 : 900000, 4000); } catch { finalWithBoxes = drawn; }
+                        (image as any).boxes = boxesToDraw;
+                        console.log('[DashboardPage] drawBoxesOnImage succeeded for', imageIdentifier);
+
+                        try {
+                          if (session.userId && image.id && typeof this.imageStorage.uploadSessionImageWithBoxes === 'function') {
+                            const filenameForUpload = image.filename || image.fileName || image.name || image.id;
+                            const uploadRes = await this.imageStorage.uploadSessionImageWithBoxes(finalWithBoxes, session.id || '', filenameForUpload);
+                            if (uploadRes && uploadRes.s3Key) {
+                              try {
+                                await updateDoc(doc(this.firestore, 'users', session.userId, 'images', image.id), {
+                                  withBoxesS3Key: uploadRes.s3Key,
+                                  withBoxesS3Url: uploadRes.url || null,
+                                });
+                                console.log('[DashboardPage] uploaded withBoxes and updated Firestore for', imageIdentifier, uploadRes);
+                              } catch (udErr) {
+                                console.warn('[DashboardPage] Failed to update Firestore image doc with withBoxes S3 info', udErr);
+                              }
+                            }
                           }
+                        } catch (upErr) {
+                          console.warn('[DashboardPage] uploadSessionImageWithBoxes failed', upErr);
                         }
                       }
-                    } catch (upErr) {
-                      console.warn('[DashboardPage] uploadSessionImageWithBoxes failed', upErr);
                     }
+                  } catch (err) {
+                    console.warn('[DashboardPage] drawBoxesOnImage failed for', imageIdentifier, err);
+                    finalWithBoxes = finalOriginal;
                   }
-                } catch (err) {
-                  console.warn('[DashboardPage] drawBoxesOnImage failed for', imageIdentifier, err);
-                  finalWithBoxes = finalOriginal;
                 }
+              } else {
+                if (!finalWithBoxes) finalWithBoxes = finalOriginal;
               }
-            } else {
+            } catch (err) {
+              console.warn('[DashboardPage] Error while generating withBoxes for', imageIdentifier, err);
               if (!finalWithBoxes) finalWithBoxes = finalOriginal;
             }
-          } catch (err) {
-            console.warn('[DashboardPage] Error while generating withBoxes for', imageIdentifier, err);
-            if (!finalWithBoxes) finalWithBoxes = finalOriginal;
+          } else {
+            // placeholder without id — keep fields minimal
+            finalOriginal = finalOriginal || '';
+            finalWithBoxes = finalWithBoxes || '';
           }
 
           return {
-            ...image,
+            ...(image || {}),
             original: finalOriginal,
             withBoxes: finalWithBoxes,
-            imageUrl: finalOriginal || image.imageUrl || image.originalUrl || '',
+            imageUrl: finalOriginal || (image as any).imageUrl || (image as any).originalUrl || '',
           } as SessionImageAsset;
         })
       );
@@ -2737,6 +2777,33 @@ export class DashboardPage implements OnInit, OnDestroy {
       };
       if (img.complete && img.naturalWidth) img.onload!(null as any);
     });
+  }
+
+  // Ensure a given URL or data URL is returned as a data URL string. Returns null if conversion fails.
+  private async ensureDataUrl(src: string, imageIdentifier?: string): Promise<string | null> {
+    if (!src) return null;
+    if (src.startsWith('data:')) return src;
+
+    try {
+      const resp = await fetch(src);
+      if (!resp.ok) {
+        console.warn('[DashboardPage] ensureDataUrl fetch failed for', imageIdentifier || src, resp.status);
+        return null;
+      }
+      const blob = await resp.blob();
+      return await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = (e) => {
+          console.warn('[DashboardPage] FileReader failed converting blob to data URL for', imageIdentifier || src, e);
+          resolve(null);
+        };
+        reader.readAsDataURL(blob);
+      });
+    } catch (err) {
+      console.warn('[DashboardPage] ensureDataUrl error for', imageIdentifier || src, err);
+      return null;
+    }
   }
 
   // Reduce data URL size to stay under Firestore document limits.
@@ -2867,7 +2934,18 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   onInspectionGalleryToggleChange(checked: boolean): void {
-    this.setSessionImageDisplayMode(checked ? 'withBoxes' : 'original');
+    const mode = checked ? 'withBoxes' : 'original';
+    this.setSessionImageDisplayMode(mode);
+
+    // Force new object references so Angular updates bound `src` attributes immediately
+    if (this.selectedSessionImage) {
+      this.selectedSessionImage = { ...this.selectedSessionImage } as SessionImageAsset;
+    } else if (this.selectedSessionImages && this.selectedSessionImages.length > 0) {
+      this.selectedSessionImages = this.selectedSessionImages.map(i => ({ ...i }));
+    }
+
+    // Trigger change detection to ensure both main image and gallery thumbnails update
+    this.cdr.detectChanges();
   }
 
   onInspectionGalleryVisibilityToggleChange(checked: boolean): void {
@@ -2901,7 +2979,16 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   private hydrateInspectionFormFromImage(image: SessionImageAsset): void {
-    const prediction = image.correctedPrediction || image.prediction || image.rawPrediction || null;
+    // Use correctedPrediction if engineer has reviewed, otherwise use prediction
+    let prediction: { type?: string; shape?: string; severity?: string } | null = null;
+    
+    if (image.engineerCheckedSession) {
+      // Engineer reviewed: prioritize correctedPrediction
+      prediction = image.correctedPrediction || image.prediction || image.rawPrediction || null;
+    } else {
+      // Engineer hasn't reviewed: use prediction first, then fallback
+      prediction = image.prediction || image.correctedPrediction || image.rawPrediction || null;
+    }
 
     this.inspectionDropdownType = this.getInspectionOptionValue(
       prediction?.type,
@@ -2936,13 +3023,30 @@ export class DashboardPage implements OnInit, OnDestroy {
     if (!fullTitle) {
       return 'No image selected';
     }
-
-    return fullTitle
+    // Clean known metadata tokens and leading separators
+    const cleaned = fullTitle
       .replace(/userID:[^\s]+/gi, '')
       .replace(/sessionId:[^\s]+/gi, '')
       .replace(/img\d+/gi, '')
       .replace(/^[_\-\s]+/, '')
-      .trim() || fullTitle;
+      .trim();
+
+    const result = cleaned || fullTitle;
+
+    // Truncate to a reasonable display length
+    const MAX_LEN = 40;
+    if (result.length <= MAX_LEN) return result;
+
+    // Try to preserve file extension when possible
+    const lastDot = result.lastIndexOf('.');
+    if (lastDot > 0 && lastDot > result.length - 6) {
+      const namePart = result.slice(0, lastDot);
+      const ext = result.slice(lastDot);
+      const allowed = MAX_LEN - ext.length - 1; // 1 for ellipsis
+      return namePart.slice(0, Math.max(0, allowed)) + '…' + ext;
+    }
+
+    return result.slice(0, MAX_LEN - 1) + '…';
   }
 
   setSessionImageDisplayMode(mode: 'original' | 'withBoxes'): void {
@@ -2950,6 +3054,8 @@ export class DashboardPage implements OnInit, OnDestroy {
       return;
     }
     this.sessionImageDisplayMode = mode;
+    // Trigger change detection to update all image displays (main viewer + gallery thumbnails)
+    this.cdr.detectChanges();
   }
 
   getSessionImageDisplayModeLabel(): string {
