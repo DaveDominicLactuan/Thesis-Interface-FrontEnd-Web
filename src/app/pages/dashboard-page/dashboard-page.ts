@@ -128,6 +128,15 @@ type UserOfficeLocationMarker = UserOfficeLocationMarkerPayload & {
   createdAt?: Timestamp | Date | string | null;
 };
 
+type SessionOverviewMetric = 'shape' | 'type' | 'severity';
+
+type SessionOverviewBreakdownItem = {
+  label: string;
+  count: number;
+  percent: number;
+  color: string;
+};
+
 @Component({
   selector: 'app-dashboard-page',
   standalone: false,
@@ -165,6 +174,8 @@ export class DashboardPage implements OnInit, OnDestroy {
   inspectionNotesText = '';
   readonly inspectionNotesMaxLength = 500;
   inspectionEngineerLookedSession = false;
+  isSessionOverviewModalOpen = false;
+  sessionOverviewMetric: SessionOverviewMetric = 'type';
   readonly inspectionTypeOptions = ['Horizontal', 'Vertical', 'Diagonal', 'Network'];
   readonly inspectionShapeOptions = ['Straight', 'Curved', 'Jagged'];
   readonly inspectionSeverityOptions = ['Minor', 'Moderate', 'Severe'];
@@ -2925,6 +2936,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   backToSessions(): void {
+    this.closeSessionOverviewModal();
     this.selectedSessionImage = null;
     this.selectedSessionForImages = null;
     this.inspectionNotesExpanded = false;
@@ -2950,6 +2962,171 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   onInspectionGalleryVisibilityToggleChange(checked: boolean): void {
     this.inspectionGalleryVisible = checked;
+  }
+
+  openSessionOverviewModal(): void {
+    if (!this.selectedSessionForImages || this.selectedSessionImages.length === 0) {
+      return;
+    }
+    this.sessionOverviewMetric = 'type';
+    this.isSessionOverviewModalOpen = true;
+  }
+
+  closeSessionOverviewModal(): void {
+    this.isSessionOverviewModalOpen = false;
+  }
+
+  setSessionOverviewMetric(metric: SessionOverviewMetric): void {
+    this.sessionOverviewMetric = metric;
+  }
+
+  getSessionOverviewDateLabel(): string {
+    const source = this.selectedSessionForImages?.createdAt;
+    const millis = this.resolveTimestampToMillis(source);
+
+    if (!Number.isFinite(millis) || millis <= 0) {
+      return 'Date and Time';
+    }
+
+    const date = new Date(millis);
+    const dateLabel = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    }).format(date);
+    const timeLabel = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    }).format(date);
+
+    return `${dateLabel} | ${timeLabel}`;
+  }
+
+  getSessionOverviewTotalImages(): number {
+    return this.selectedSessionImages.length;
+  }
+
+  getSessionOverviewFailedImages(): number {
+    return this.selectedSessionImages.filter((image) => !this.resolvePreferredInspectionPrediction(image)).length;
+  }
+
+  getSessionOverviewUniqueCount(metric: SessionOverviewMetric): number {
+    const values = new Set<string>();
+
+    this.selectedSessionImages.forEach((image) => {
+      const prediction = this.resolvePreferredInspectionPrediction(image);
+      const value = this.normalizePredictionMetricValue(metric, prediction?.[metric]);
+      if (value !== 'Unknown') {
+        values.add(value);
+      }
+    });
+
+    return values.size;
+  }
+
+  getSessionOverviewBreakdown(): SessionOverviewBreakdownItem[] {
+    const metric = this.sessionOverviewMetric;
+    const counts = new Map<string, number>();
+
+    this.selectedSessionImages.forEach((image) => {
+      const prediction = this.resolvePreferredInspectionPrediction(image);
+      const value = this.normalizePredictionMetricValue(metric, prediction?.[metric]);
+      counts.set(value, (counts.get(value) || 0) + 1);
+    });
+
+    const total = this.selectedSessionImages.length;
+    const palette = this.getSessionOverviewPalette(metric);
+
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([label, count], index) => ({
+        label,
+        count,
+        percent: total > 0 ? Math.round((count / total) * 100) : 0,
+        color: palette[index % palette.length],
+      }));
+  }
+
+  getSessionOverviewChartStyle(): string {
+    const breakdown = this.getSessionOverviewBreakdown();
+
+    if (!breakdown.length) {
+      return 'conic-gradient(#f3f4f6 0deg 360deg)';
+    }
+
+    const total = breakdown.reduce((sum, item) => sum + item.count, 0);
+    if (!total) {
+      return 'conic-gradient(#f3f4f6 0deg 360deg)';
+    }
+
+    let currentDegree = 0;
+    const slices = breakdown.map((item) => {
+      const nextDegree = currentDegree + (item.count / total) * 360;
+      const segment = `${item.color} ${currentDegree.toFixed(2)}deg ${nextDegree.toFixed(2)}deg`;
+      currentDegree = nextDegree;
+      return segment;
+    });
+
+    return `conic-gradient(${slices.join(', ')})`;
+  }
+
+  getSessionOverviewMetricLabel(metric: SessionOverviewMetric): string {
+    if (metric === 'type') {
+      return 'Type';
+    }
+
+    if (metric === 'shape') {
+      return 'Shape';
+    }
+
+    return 'Severity';
+  }
+
+  private resolvePreferredInspectionPrediction(
+    image: SessionImageAsset | null | undefined
+  ): { type?: string; shape?: string; severity?: string } | null {
+    if (!image) {
+      return null;
+    }
+
+    if (image.engineerCheckedSession) {
+      return image.correctedPrediction || image.prediction || image.rawPrediction || null;
+    }
+
+    return image.prediction || image.correctedPrediction || image.rawPrediction || null;
+  }
+
+  private normalizePredictionMetricValue(metric: SessionOverviewMetric, value: string | undefined): string {
+    if (!value || !value.trim()) {
+      return 'Unknown';
+    }
+
+    const options = metric === 'type'
+      ? this.inspectionTypeOptions
+      : metric === 'shape'
+        ? this.inspectionShapeOptions
+        : this.inspectionSeverityOptions;
+
+    const normalized = value.trim().toLowerCase();
+    const matched = options.find((option) => option.toLowerCase() === normalized);
+    if (matched) {
+      return matched;
+    }
+
+    return value.trim();
+  }
+
+  private getSessionOverviewPalette(metric: SessionOverviewMetric): string[] {
+    if (metric === 'shape') {
+      return ['#ff8d3a', '#ffb26b', '#ffd2a7', '#ffe7d1'];
+    }
+
+    if (metric === 'severity') {
+      return ['#ff6d1f', '#ff9448', '#ffbd7b', '#ffdcbc'];
+    }
+
+    return ['#ff7a18', '#ff9c39', '#ffbf72', '#ffe0bc'];
   }
 
   getInspectionGalleryImageUrl(image: SessionImageAsset): string | null {
@@ -2979,16 +3156,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   private hydrateInspectionFormFromImage(image: SessionImageAsset): void {
-    // Use correctedPrediction if engineer has reviewed, otherwise use prediction
-    let prediction: { type?: string; shape?: string; severity?: string } | null = null;
-    
-    if (image.engineerCheckedSession) {
-      // Engineer reviewed: prioritize correctedPrediction
-      prediction = image.correctedPrediction || image.prediction || image.rawPrediction || null;
-    } else {
-      // Engineer hasn't reviewed: use prediction first, then fallback
-      prediction = image.prediction || image.correctedPrediction || image.rawPrediction || null;
-    }
+    const prediction = this.resolvePreferredInspectionPrediction(image);
 
     this.inspectionDropdownType = this.getInspectionOptionValue(
       prediction?.type,
@@ -3117,6 +3285,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
     if (panel !== 'sessionImage') {
       this.selectedSessionImage = null;
+      this.closeSessionOverviewModal();
     }
     if (panel !== 'pending') {
       this.clearSelectedPendingAccount();
