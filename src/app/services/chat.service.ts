@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Firestore, collection, doc, setDoc, serverTimestamp, writeBatch, query, where, orderBy, collectionData, docData, getDocs, getDoc } from '@angular/fire/firestore';
+import { Firestore, collection, doc, setDoc, serverTimestamp, writeBatch, query, where, orderBy, collectionData, docData, getDocs, getDoc, deleteDoc } from '@angular/fire/firestore';
 import { Observable } from 'rxjs';
 
 export interface Chat {
@@ -109,6 +109,31 @@ export class ChatService {
   async markMessageAsRead(chatId: string, messageId: string): Promise<void> {
     const msgRef = doc(this.firestore, 'chats', chatId, 'messages', messageId);
     await setDoc(msgRef, { isRead: true, readAt: serverTimestamp() }, { merge: true });
+  }
+
+  private async deleteQueryDocuments(target: Parameters<typeof getDocs>[0]): Promise<void> {
+    const snap = await getDocs(target);
+    if (snap.empty) {
+      return;
+    }
+
+    const docs = [...snap.docs];
+    while (docs.length > 0) {
+      const batch = writeBatch(this.firestore);
+      const chunk = docs.splice(0, 450);
+      chunk.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+  }
+
+  async deleteChat(chatId: string): Promise<void> {
+    const messagesCol = collection(this.firestore, 'chats', chatId, 'messages');
+    const typingCol = collection(this.firestore, 'chats', chatId, 'typing');
+    const chatRef = doc(this.firestore, 'chats', chatId);
+
+    await this.deleteQueryDocuments(messagesCol);
+    await this.deleteQueryDocuments(typingCol);
+    await deleteDoc(chatRef);
   }
 
   // mark unread messages as read for a given user (marks messages sent by others)

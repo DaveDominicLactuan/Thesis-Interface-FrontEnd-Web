@@ -26,6 +26,7 @@ type UserProfile = {
 
 type PendingAccount = {
   id?: string;
+  userID?: string;
   firstName?: string;
   lastName?: string;
   email?: string;
@@ -106,6 +107,7 @@ type SessionImageAsset = {
   prediction?: { type?: string; shape?: string; severity?: string } | null;
   correctedPrediction?: { type?: string; shape?: string; severity?: string } | null;
   rawPrediction?: { type?: string; shape?: string; severity?: string } | null;
+  statusMessage?: string;
   notes?: string;
   engineerCheckedSession?: boolean;
 };
@@ -129,6 +131,8 @@ type UserOfficeLocationMarker = UserOfficeLocationMarkerPayload & {
 };
 
 type SessionOverviewMetric = 'shape' | 'type' | 'severity';
+
+type SessionOverviewPredictionSource = 'raw' | 'corrected';
 
 type SessionOverviewBreakdownItem = {
   label: string;
@@ -162,6 +166,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   sessionAssets$!: Observable<SessionImageAsset[]>;
   userGalleryImages$: Observable<StoredImage[]> = of([]);
   officeMarkers$: Observable<UserOfficeLocationMarker[]> = of([]);
+  isOfficeMarkersLoading = true;
   selectedSessionForImages: SessionImage | null = null;
   selectedSessionImage: SessionImageAsset | null = null;
   selectedSessionImages: SessionImageAsset[] = [];
@@ -176,6 +181,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   inspectionEngineerLookedSession = false;
   isSessionOverviewModalOpen = false;
   sessionOverviewMetric: SessionOverviewMetric = 'type';
+  sessionOverviewPredictionSource: SessionOverviewPredictionSource = 'raw';
   readonly inspectionTypeOptions = ['Horizontal', 'Vertical', 'Diagonal', 'Network'];
   readonly inspectionShapeOptions = ['Straight', 'Curved', 'Jagged'];
   readonly inspectionSeverityOptions = ['Minor', 'Moderate', 'Severe'];
@@ -205,11 +211,17 @@ export class DashboardPage implements OnInit, OnDestroy {
   showPendingProfileModal = false;
   pendingProfileAdvancedOptionsOpen = false;
   selectedPendingAccountOfficeMarkers$: Observable<PendingOfficeLocation[]> = of([]);
+  showRejectPendingConfirmModal = false;
+  rejectPendingConfirmToggle = false;
+  isRejectingPendingAccount = false;
   isFinalizingPendingAccount = false;
   pendingAccountFinalizationProgress = 0;
   pendingAccountFinalizationMessage = 'Initializing...';
   pendingAccountFinalizationStep: 'initializing' | 'registering' | 'migrating' | 'deleting-pending' | 'finalizing' | 'complete' = 'initializing';
   showAddOfficeModal = false;
+  // Custom alert modal shown in place of browser alert
+  showCustomAlert = false;
+  customAlertMessage = '';
   showAddOfficeMapModal = false;
   // Location account modal for office markers
   showLocationAccountModal = false;
@@ -299,6 +311,11 @@ export class DashboardPage implements OnInit, OnDestroy {
   private readonly sessionMenuOffset = 10;
   private readonly sessionMenuMinViewportMargin = 12;
   private readonly sessionMenuWidth = 310;
+  openChatMenuId: string | null = null;
+  showChatDeleteConfirmModal = false;
+  chatDeleteTarget: Chat | null = null;
+  isDeletingChat = false;
+  chatDeleteErrorMessage = '';
 
   // Gallery image viewer modal state
   showGalleryImageModal = false;
@@ -798,8 +815,23 @@ export class DashboardPage implements OnInit, OnDestroy {
   closePendingProfileModal(): void {
     this.showPendingProfileModal = false;
     this.pendingProfileAdvancedOptionsOpen = false;
+    this.closeRejectPendingConfirmModal();
     this.selectedPendingAccount = null;
     this.selectedPendingAccountOfficeMarkers$ = of([]);
+  }
+
+  openRejectPendingConfirmModal(): void {
+    if (!this.selectedPendingAccount || this.isFinalizingPendingAccount || this.isRejectingPendingAccount) {
+      return;
+    }
+
+    this.showRejectPendingConfirmModal = true;
+    this.rejectPendingConfirmToggle = false;
+  }
+
+  closeRejectPendingConfirmModal(): void {
+    this.showRejectPendingConfirmModal = false;
+    this.rejectPendingConfirmToggle = false;
   }
 
   private resolvePendingAccountDocumentId(account: PendingAccount | null): string | null {
@@ -819,26 +851,53 @@ export class DashboardPage implements OnInit, OnDestroy {
     return normalizedEmail.replace(/[^a-z0-9]/g, '_');
   }
 
+  private resolvePendingAccountUserId(account: PendingAccount | null): string | null {
+    if (!account) {
+      return null;
+    }
+
+    const pendingUserId = (account.userID || account.id || '').trim();
+    if (pendingUserId) {
+      return pendingUserId;
+    }
+
+    const normalizedEmail = (account.email || '').trim().toLowerCase();
+    if (!normalizedEmail) {
+      return null;
+    }
+
+    return normalizedEmail.replace(/[^a-z0-9]/g, '_');
+  }
+
   async rejectPendingAccount(): Promise<void> {
+    this.openRejectPendingConfirmModal();
+  }
+
+  async confirmRejectPendingAccount(): Promise<void> {
     if (!this.selectedPendingAccount) {
       return;
     }
-    const shouldReject = window.confirm('Reject this pending registration? This will delete the pending account and any associated pending office location markers.');
-    if (!shouldReject) {
+
+    if (!this.rejectPendingConfirmToggle || this.isRejectingPendingAccount) {
       return;
     }
 
+    this.isRejectingPendingAccount = true;
+
+    const pendingUserId = this.resolvePendingAccountUserId(this.selectedPendingAccount);
     const pendingDocId = this.resolvePendingAccountDocumentId(this.selectedPendingAccount) || this.selectedPendingAccount.id || null;
     if (!pendingDocId) {
       alert('Unable to reject this account because its pending document ID is missing.');
+      this.isRejectingPendingAccount = false;
       return;
     }
 
     try {
       // First, attempt to find and delete any pending office location markers for this userID
       const pendingMarkersRef = collection(this.firestore, 'pendingUserOfficeLocationMarker');
-      const markerQuery = query(pendingMarkersRef, where('userID', '==', pendingDocId));
-      const markerSnapshot = await getDocs(markerQuery);
+      const markerSnapshot = pendingUserId
+        ? await getDocs(query(pendingMarkersRef, where('userID', '==', pendingUserId)))
+        : { empty: true, docs: [] } as any;
 
       if (!markerSnapshot.empty) {
         for (const markerDoc of markerSnapshot.docs) {
@@ -854,10 +913,13 @@ export class DashboardPage implements OnInit, OnDestroy {
       await deleteDoc(doc(this.firestore, 'pendingAccounts', pendingDocId));
 
       alert('Pending registration has been rejected and associated markers removed.');
+      this.closeRejectPendingConfirmModal();
       this.closePendingProfileModal();
     } catch (error) {
       console.error('[DashboardPage] Failed to reject and delete pending account:', error);
       alert('Failed to reject the pending account. Please try again.');
+    } finally {
+      this.isRejectingPendingAccount = false;
     }
   }
 
@@ -872,6 +934,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
 
     const pendingDocId = this.resolvePendingAccountDocumentId(this.selectedPendingAccount);
+    const pendingUserId = this.resolvePendingAccountUserId(this.selectedPendingAccount);
     if (!pendingDocId) {
       alert('Unable to delete this account because its pending document ID is missing.');
       return;
@@ -879,8 +942,9 @@ export class DashboardPage implements OnInit, OnDestroy {
 
     try {
       const pendingMarkersRef = collection(this.firestore, 'pendingUserOfficeLocationMarker');
-      const markerQuery = query(pendingMarkersRef, where('userID', '==', pendingDocId));
-      const markerSnapshot = await getDocs(markerQuery);
+      const markerSnapshot = pendingUserId
+        ? await getDocs(query(pendingMarkersRef, where('userID', '==', pendingUserId)))
+        : { empty: true, docs: [] } as any;
 
       for (const markerDoc of markerSnapshot.docs) {
         await deleteDoc(markerDoc.ref);
@@ -904,14 +968,16 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   private loadSelectedPendingAccountOfficeMarkers(): void {
-    if (!this.selectedPendingAccount?.id) {
+    const pendingUserId = this.resolvePendingAccountUserId(this.selectedPendingAccount);
+
+    if (!pendingUserId) {
       this.selectedPendingAccountOfficeMarkers$ = of([]);
       return;
     }
 
     // Query for pending office locations associated with this pending account
     const pendingMarkersRef = collection(this.firestore, 'pendingUserOfficeLocationMarker');
-    const q = query(pendingMarkersRef, where('userID', '==', this.selectedPendingAccount.id));
+    const q = query(pendingMarkersRef, where('userID', '==', pendingUserId));
 
     this.selectedPendingAccountOfficeMarkers$ = collectionData(q, { idField: 'id' }).pipe(
       map((docs: any[]) => docs.map((doc: any) => ({
@@ -1185,13 +1251,19 @@ export class DashboardPage implements OnInit, OnDestroy {
       this.hardDeleteProgress = 30;
       await this.deleteCollectionDocumentsByUserId('sessionsImages', profileId);
 
-      // Step 3: Delete images collection documents
+      // Step 3: Delete chats that include this user as a participant
+      this.hardDeleteStep = 'deleting-images';
+      this.hardDeleteMessage = 'Deleting user chats...';
+      this.hardDeleteProgress = 45;
+      await this.deleteChatsByParticipantUserId(profileId);
+
+      // Step 4: Delete images collection documents
       this.hardDeleteStep = 'deleting-images';
       this.hardDeleteMessage = 'Deleting user images...';
       this.hardDeleteProgress = 50;
       await this.deleteCollectionDocumentsByUserId('images', profileId);
 
-      // Step 4: Delete users collection document
+      // Step 5: Delete users collection document
       this.hardDeleteStep = 'deleting-account';
       this.hardDeleteMessage = 'Deleting user account & information...';
       this.hardDeleteProgress = 70;
@@ -1268,6 +1340,44 @@ export class DashboardPage implements OnInit, OnDestroy {
       console.log(`[DashboardPage] ✓ Deletion verified: No documents remaining in "${collectionName}" collection for userId: ${userId}`);
     } else {
       console.warn(`[DashboardPage] ✗ Deletion verification failed: ${snapshotAfter.docs.length} document(s) still exist in "${collectionName}" collection`);
+    }
+  }
+
+  private async deleteChatsByParticipantUserId(userId: string): Promise<void> {
+    console.log(`[DashboardPage] Starting deletion process for collection: chats, participant userId: ${userId}`);
+
+    const chatsRef = collection(this.firestore, 'chats');
+    const chatsQuery = query(chatsRef, where('participants', 'array-contains', userId));
+    const chatsSnapshot = await getDocs(chatsQuery);
+
+    console.log(
+      '[DashboardPage] Chat documents before deletion:',
+      chatsSnapshot.docs.map((chatDoc) => ({ id: chatDoc.id, ...chatDoc.data() }))
+    );
+
+    if (chatsSnapshot.empty) {
+      console.log(`[DashboardPage] No chat documents found for participant userId: ${userId}`);
+      return;
+    }
+
+    const chatIds = chatsSnapshot.docs.map((chatDoc) => chatDoc.id).filter(Boolean);
+    for (const chatId of chatIds) {
+      await this.chatService.deleteChat(chatId);
+      console.log(`[DashboardPage] Deleted chat document and subcollections for chatId: ${chatId}`);
+    }
+
+    const verificationSnapshot = await getDocs(chatsQuery);
+    console.log(
+      '[DashboardPage] Chat documents after deletion:',
+      verificationSnapshot.docs.map((chatDoc) => ({ id: chatDoc.id, ...chatDoc.data() }))
+    );
+
+    if (verificationSnapshot.empty) {
+      console.log(`[DashboardPage] ✓ Deletion verified: No chat documents remaining for participant userId: ${userId}`);
+    } else {
+      console.warn(
+        `[DashboardPage] ✗ Deletion verification failed: ${verificationSnapshot.docs.length} chat document(s) still exist for participant userId: ${userId}`
+      );
     }
   }
 
@@ -1434,6 +1544,8 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   private loadCurrentUserOfficeMarkers(): void {
     const officeMarkersRef = collection(this.firestore, 'userOfficeLocationMarker');
+
+    this.isOfficeMarkersLoading = true;
     
     this.officeMarkers$ = from(this.isCurrentUserAdmin()).pipe(
       switchMap((isAdmin) => {
@@ -1443,25 +1555,18 @@ export class DashboardPage implements OnInit, OnDestroy {
           this.selectedOfficeUserId = this.currentUserId;
         }
 
-        const officeMarkerSource = isAdmin
-          ? officeMarkersRef
-          : (() => {
-              const currentUser = this.auth3.getCurrentUser();
-              return currentUser?.uid
-                ? query(officeMarkersRef, where('userID', '==', currentUser.uid))
-                : officeMarkersRef;
-            })();
-
-        return (collectionData(officeMarkerSource, { idField: 'id' }) as Observable<UserOfficeLocationMarker[]>).pipe(
+        return (collectionData(officeMarkersRef, { idField: 'id' }) as Observable<UserOfficeLocationMarker[]>).pipe(
           map((markers) => [...(markers || [])].sort(
             (a, b) => this.resolveTimestampToMillis(b.createdAt) - this.resolveTimestampToMillis(a.createdAt)
           )),
           tap({
             next: (markers) => {
               console.log('[OfficePanel] userOfficeLocationMarker loaded:', markers, 'isAdmin:', isAdmin);
+              this.isOfficeMarkersLoading = false;
             },
             error: (err) => {
               console.error('[OfficePanel] userOfficeLocationMarker load failed:', err);
+              this.isOfficeMarkersLoading = false;
             }
           })
         );
@@ -1553,6 +1658,21 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   getSessionCreatedBy(session: SessionImage) {
     return session.createdBy || '(insert email)';
+  }
+
+  getSessionUserDisplayName(session: SessionImage, maxLength = 22): string {
+    const userId = session.userId?.trim();
+    if (!userId) {
+      return 'Unknown user';
+    }
+
+    const matchedUser = this.latestUserProfiles.find((user) => (user.id || user.userID) === userId) || null;
+    const displayName = matchedUser ? (this.getFullName(matchedUser) || userId) : userId;
+    if (!maxLength || displayName.length <= maxLength) {
+      return displayName;
+    }
+
+    return `${displayName.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
   }
 
   toggleSessionCardMenu(session: SessionImage, event: Event): void {
@@ -2249,9 +2369,16 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.pendingAccountFinalizationMessage = 'Initializing...';
     this.pendingAccountFinalizationStep = 'initializing';
     const pendingAccountId = this.selectedPendingAccount.id;
+    const pendingAccountUserId = this.resolvePendingAccountUserId(this.selectedPendingAccount);
     
     if (!pendingAccountId) {
       console.error('[DashboardPage] ❌ Pending account ID is missing');
+      this.isFinalizingPendingAccount = false;
+      return;
+    }
+
+    if (!pendingAccountUserId) {
+      console.error('[DashboardPage] ❌ Pending account userID is missing');
       this.isFinalizingPendingAccount = false;
       return;
     }
@@ -2260,7 +2387,7 @@ export class DashboardPage implements OnInit, OnDestroy {
 
     // Step 1: Query for pending office locations
     const pendingMarkersRef = collection(this.firestore, 'pendingUserOfficeLocationMarker');
-    const q = query(pendingMarkersRef, where('userID', '==', pendingAccountId));
+    const q = query(pendingMarkersRef, where('userID', '==', pendingAccountUserId));
 
     try {
       this.pendingAccountFinalizationStep = 'initializing';
@@ -2303,12 +2430,13 @@ export class DashboardPage implements OnInit, OnDestroy {
             latitude: finalLat,
             longitude: finalLng,
             status: markerData['status'] || 'pending',
-            userID: markerData['userID'] || pendingAccountId,
+            userID: markerData['userID'] || pendingAccountUserId,
           }
         });
       });
 
       console.log('[DashboardPage]    Pending markers data:', pendingMarkers.map((marker) => marker.data));
+      let pendingMarkerDocsForCleanup = snapshot.docs;
 
       // Step 2: Register pending account as a real user.
       // If auth reports email-in-use, recover by resolving existing user profile by email.
@@ -2326,17 +2454,19 @@ export class DashboardPage implements OnInit, OnDestroy {
         .trim()
         .toLowerCase() || (engineeringID ? 'engineer' : 'user');
       const registrationPassword = pendingAccountSnapshot?.password || '';
-      const officeLocationFromPending = pendingAccountSnapshot?.officeLocation || pendingMarkers[0]?.data.officeLocation || null;
-      const hasValidOfficeCoordinates = Number.isFinite(officeLocationFromPending?.latitude) && Number.isFinite(officeLocationFromPending?.longitude);
-      const officePayload = officeLocationFromPending && hasValidOfficeCoordinates
+      const pendingOfficeLocation = pendingMarkers[0]?.data.officeLocation || pendingAccountSnapshot?.officeLocation || null;
+      const normalizedOfficeLatitude = Number(pendingOfficeLocation?.latitude);
+      const normalizedOfficeLongitude = Number(pendingOfficeLocation?.longitude);
+      const hasValidOfficeCoordinates = Number.isFinite(normalizedOfficeLatitude) && Number.isFinite(normalizedOfficeLongitude);
+      const officePayload = pendingOfficeLocation && hasValidOfficeCoordinates
         ? {
             email,
             firstName,
             lastName,
             phoneNumber: pendingAccountSnapshot?.phoneNumber || pendingMarkers[0]?.data.phoneNumber || '',
             officeAddress: pendingAccountSnapshot?.officeAddress || pendingMarkers[0]?.data.officeAddress || '',
-            latitude: officeLocationFromPending.latitude as number,
-            longitude: officeLocationFromPending.longitude as number,
+            latitude: normalizedOfficeLatitude,
+            longitude: normalizedOfficeLongitude,
             accountType: pendingAccountSnapshot?.role || pendingAccountSnapshot?.accountType || pendingMarkers[0]?.data.role || pendingMarkers[0]?.data.accountType || role,
           }
         : null;
@@ -2388,6 +2518,28 @@ export class DashboardPage implements OnInit, OnDestroy {
       console.log('[DashboardPage]    Target User ID:', finalUserId);
       console.log('[DashboardPage]    Email:', email);
       console.log('[DashboardPage]    Name:', firstName, lastName);
+
+      // Ensure the office location is written for the finalized user even when
+      // the account already existed and register() only returned the resolved uid.
+      if (officePayload) {
+        await this.auth3.saveOfficeLocation(finalUserId, officePayload);
+
+        const officeLocationDoc = await getDoc(doc(this.firestore, 'officeLocations', finalUserId));
+        if (!officeLocationDoc.exists()) {
+          throw new Error('The officeLocations document was not created for the finalized account.');
+        }
+
+        for (const markerDoc of snapshot.docs) {
+          try {
+            await deleteDoc(markerDoc.ref);
+            console.log('[DashboardPage]    ✓ Deleted consumed pending marker after officeLocations creation:', markerDoc.id);
+          } catch (deleteError) {
+            console.warn('[DashboardPage]    ⚠ Failed to delete consumed pending marker after officeLocations creation:', markerDoc.id, deleteError);
+          }
+        }
+
+        pendingMarkerDocsForCleanup = [];
+      }
 
       // Step 3: Migrate pending office markers to userOfficeLocationMarker collection
       this.pendingAccountFinalizationStep = 'migrating';
@@ -2490,7 +2642,7 @@ export class DashboardPage implements OnInit, OnDestroy {
       let deletedMarkerCount = 0;
       let markerCleanupHadError = false;
 
-      for (const markerDoc of snapshot.docs) {
+      for (const markerDoc of pendingMarkerDocsForCleanup) {
         try {
           await deleteDoc(markerDoc.ref);
           deletedMarkerCount++;
@@ -2513,7 +2665,7 @@ export class DashboardPage implements OnInit, OnDestroy {
       this.pendingAccountFinalizationMessage = 'Finalizing account...';
       
       console.log('[DashboardPage] 🔄 Step 5: Deleting pending account...');
-      const pendingAccountDocId = pendingAccountSnapshot?.id || (pendingAccountSnapshot?.email || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+      const pendingAccountDocId = pendingAccountSnapshot?.id || pendingAccountUserId || (pendingAccountSnapshot?.email || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
       if (pendingAccountDocId) {
         await deleteDoc(doc(this.firestore, 'pendingAccounts', pendingAccountDocId));
         console.log('[DashboardPage] ✅ Step 5: Pending account deleted');
@@ -2540,11 +2692,11 @@ export class DashboardPage implements OnInit, OnDestroy {
       // Wait a moment for the UI to show completion, then close
       await new Promise(resolve => setTimeout(resolve, 800));
       this.closePendingProfileModal();
-      alert(
-        userCreatedDuringFinalize
-          ? '✅ Pending account finalized and user registered successfully!'
-          : '✅ Pending account finalized using existing account. Pending records were cleaned up successfully.'
-      );
+      // Show custom styled confirmation modal instead of native alert
+      this.customAlertMessage = userCreatedDuringFinalize
+        ? 'Pending account finalized and user registered successfully!'
+        : 'Pending account finalized using existing account. Pending records were cleaned up successfully.';
+      this.showCustomAlert = true;
     } catch (err: unknown) {
       console.error('[DashboardPage] ❌ ERROR during finalization:', err);
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -2554,6 +2706,18 @@ export class DashboardPage implements OnInit, OnDestroy {
       this.isFinalizingPendingAccount = false;
     }
   }
+
+  // Custom alert controls
+  closeCustomAlert(): void {
+    this.showCustomAlert = false;
+    this.customAlertMessage = '';
+  }
+
+  confirmCustomAlert(): void {
+    // Close the alert; keep this small in case later we want to wire a callback
+    this.closeCustomAlert();
+  }
+  
 
   /**
    * Fetch session images from Firestore collection(users/{userId}/images)
@@ -2929,6 +3093,22 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
   }
 
+  async deleteSelectedSessionFromViewer(event?: Event): Promise<void> {
+    event?.stopPropagation();
+
+    const session = this.selectedSessionForImages;
+    if (!session) {
+      console.warn('[DashboardPage] delete session button clicked without an active session.');
+      return;
+    }
+
+    this.openSessionDeleteProgress();
+    const deleteSucceeded = await this.logSessionAndAssociatedImagesForDelete(session);
+    if (deleteSucceeded) {
+      this.closeSessionDeleteProgress();
+    }
+  }
+
   selectSessionImageForMetadata(image: SessionImageAsset): void {
     this.selectedSessionImage = image;
     this.hydrateInspectionFormFromImage(image);
@@ -2969,6 +3149,7 @@ export class DashboardPage implements OnInit, OnDestroy {
       return;
     }
     this.sessionOverviewMetric = 'type';
+    this.sessionOverviewPredictionSource = 'raw';
     this.isSessionOverviewModalOpen = true;
   }
 
@@ -2978,6 +3159,10 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   setSessionOverviewMetric(metric: SessionOverviewMetric): void {
     this.sessionOverviewMetric = metric;
+  }
+
+  setSessionOverviewPredictionSource(source: SessionOverviewPredictionSource): void {
+    this.sessionOverviewPredictionSource = source;
   }
 
   getSessionOverviewDateLabel(): string {
@@ -3008,21 +3193,21 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   getSessionOverviewFailedImages(): number {
-    return this.selectedSessionImages.filter((image) => !this.resolvePreferredInspectionPrediction(image)).length;
+    return this.selectedSessionImages.filter((image) => this.isFailedSessionImage(image)).length;
   }
 
   getSessionOverviewUniqueCount(metric: SessionOverviewMetric): number {
-    const values = new Set<string>();
+    let count = 0;
 
     this.selectedSessionImages.forEach((image) => {
-      const prediction = this.resolvePreferredInspectionPrediction(image);
+      const prediction = this.getSessionOverviewPrediction(image);
       const value = this.normalizePredictionMetricValue(metric, prediction?.[metric]);
       if (value !== 'Unknown') {
-        values.add(value);
+        count += 1;
       }
     });
 
-    return values.size;
+    return count;
   }
 
   getSessionOverviewBreakdown(): SessionOverviewBreakdownItem[] {
@@ -3030,8 +3215,13 @@ export class DashboardPage implements OnInit, OnDestroy {
     const counts = new Map<string, number>();
 
     this.selectedSessionImages.forEach((image) => {
-      const prediction = this.resolvePreferredInspectionPrediction(image);
+      const prediction = this.getSessionOverviewPrediction(image);
       const value = this.normalizePredictionMetricValue(metric, prediction?.[metric]);
+
+      if (value === 'Unknown') {
+        return;
+      }
+
       counts.set(value, (counts.get(value) || 0) + 1);
     });
 
@@ -3083,7 +3273,23 @@ export class DashboardPage implements OnInit, OnDestroy {
     return 'Severity';
   }
 
-  private resolvePreferredInspectionPrediction(
+  getSessionOverviewSourceLabel(source: SessionOverviewPredictionSource): string {
+    return source === 'corrected' ? 'Corrected' : 'Raw';
+  }
+
+  private getSessionOverviewPrediction(
+    image: SessionImageAsset | null | undefined
+  ): { type?: string; shape?: string; severity?: string } | null {
+    if (!image) {
+      return null;
+    }
+
+    return this.sessionOverviewPredictionSource === 'corrected'
+      ? image.correctedPrediction || image.prediction || null
+      : image.prediction || null;
+  }
+
+  private getActiveInspectionPrediction(
     image: SessionImageAsset | null | undefined
   ): { type?: string; shape?: string; severity?: string } | null {
     if (!image) {
@@ -3091,10 +3297,20 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
 
     if (image.engineerCheckedSession) {
-      return image.correctedPrediction || image.prediction || image.rawPrediction || null;
+      return image.correctedPrediction || null;
     }
 
-    return image.prediction || image.correctedPrediction || image.rawPrediction || null;
+    return image.prediction || null;
+  }
+
+  private isFailedSessionImage(image: SessionImageAsset | null | undefined): boolean {
+    const statusMessage = image?.statusMessage?.trim().toLowerCase();
+
+    if (!statusMessage) {
+      return false;
+    }
+
+    return statusMessage.includes('prediction failed') || statusMessage.includes('no prediction');
   }
 
   private normalizePredictionMetricValue(metric: SessionOverviewMetric, value: string | undefined): string {
@@ -3137,6 +3353,12 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   getInspectionSelectedImageTitle(): string {
+    const sessionName = this.selectedSessionForImages?.name?.trim();
+
+    if (sessionName) {
+      return this.getShortInspectionImageTitle(sessionName);
+    }
+
     const fileName = this.selectedSessionImage ? this.getImageFileName(this.selectedSessionImage) : '';
     return this.getShortInspectionImageTitle(fileName);
   }
@@ -3156,7 +3378,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   }
 
   private hydrateInspectionFormFromImage(image: SessionImageAsset): void {
-    const prediction = this.resolvePreferredInspectionPrediction(image);
+    const prediction = this.getActiveInspectionPrediction(image);
 
     this.inspectionDropdownType = this.getInspectionOptionValue(
       prediction?.type,
@@ -4255,10 +4477,12 @@ export class DashboardPage implements OnInit, OnDestroy {
     const v = (value || '').toString();
     this.searchTerm$.next(v);
     this.searchActive = !!v.trim();
+    this.closeChatMenu();
   }
 
   onSearchFocus() {
     this.searchActive = true;
+    this.closeChatMenu();
   }
 
   onMessageDraftChange(value: string): void {
@@ -4343,11 +4567,115 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.showChatOverviewModal = false;
   }
 
+  toggleChatMenu(chat: Chat, event: Event): void {
+    event.stopPropagation();
+
+    const chatId = this.resolveChatId(chat);
+    if (!chatId) {
+      return;
+    }
+
+    this.openChatMenuId = this.openChatMenuId === chatId ? null : chatId;
+  }
+
+  closeChatMenu(): void {
+    this.openChatMenuId = null;
+  }
+
+  openChatDeleteConfirmModal(chat: Chat, event?: Event): void {
+    if (event) {
+      event.stopPropagation();
+    }
+
+    const chatId = this.resolveChatId(chat);
+    if (!chatId) {
+      return;
+    }
+
+    this.closeChatMenu();
+    this.chatDeleteTarget = chat;
+    this.chatDeleteErrorMessage = '';
+    this.showChatDeleteConfirmModal = true;
+  }
+
+  closeChatDeleteConfirmModal(): void {
+    if (this.isDeletingChat) {
+      return;
+    }
+
+    this.showChatDeleteConfirmModal = false;
+    this.chatDeleteTarget = null;
+    this.chatDeleteErrorMessage = '';
+  }
+
+  get filteredChatsForSidebar(): Chat[] {
+    const term = (this.searchTerm$.value || '').trim().toLowerCase();
+
+    if (!term) {
+      return this.chats;
+    }
+
+    return this.chats.filter((chat) => {
+      const chatId = this.resolveChatId(chat) || '';
+      const chatName = (chat.name || '').toLowerCase();
+      const participantIds = (chat.participants || []).join(' ').toLowerCase();
+      const participantNames = (chat.participants || [])
+        .map((participantId) => {
+          const user = this.latestUserProfiles.find((profile) => (profile.id || profile.userID) === participantId) || null;
+          return user ? `${user.firstName || ''} ${user.lastName || ''}`.trim().toLowerCase() : '';
+        })
+        .filter(Boolean)
+        .join(' ');
+
+      return [chatId.toLowerCase(), chatName, participantIds, participantNames].some((value) => value.includes(term));
+    });
+  }
+
+  async confirmChatDelete(): Promise<void> {
+    const chat = this.chatDeleteTarget;
+    const chatId = this.resolveChatId(chat);
+
+    if (!chatId || !chat) {
+      this.closeChatDeleteConfirmModal();
+      return;
+    }
+
+    this.isDeletingChat = true;
+    this.chatDeleteErrorMessage = '';
+
+    try {
+      await this.chatService.deleteChat(chatId);
+
+      if (this.currentChatId === chatId) {
+        this.messagesSub?.unsubscribe();
+        this.presenceSub?.unsubscribe();
+        this.typingSub?.unsubscribe();
+        this.currentChatId = null;
+        this.currentChatParticipants = [];
+        this.activeChat = null;
+        this.messages = [];
+        this.activeChatPresence = null;
+        this.isOtherUserTyping = false;
+      }
+
+      this.chatDeleteTarget = null;
+      this.showChatDeleteConfirmModal = false;
+      this.closeChatMenu();
+      this.cdr.markForCheck();
+    } catch (error) {
+      console.error('[DashboardPage] confirmChatDelete() failed', { chatId, error });
+      this.chatDeleteErrorMessage = 'Unable to delete the chat right now. Please try again.';
+    } finally {
+      this.isDeletingChat = false;
+    }
+  }
+
   get chatOverviewTotalMessages(): number {
     return this.messages.length;
   }
 
   onChatSidebarItemSelect(chat: Chat, trigger: 'click' | 'enter' | 'space' = 'click'): void {
+    this.closeChatMenu();
     const resolvedChatId = this.resolveChatId(chat);
     console.log('[DashboardPage] chat-sidebar__item selected', {
       trigger,
@@ -4369,6 +4697,8 @@ export class DashboardPage implements OnInit, OnDestroy {
       console.warn('[DashboardPage] openChatFromList() aborted: chat has no chatId/id', chat);
       return;
     }
+
+    this.closeChatMenu();
 
     const currentUid = this.auth3.getCurrentUser()?.uid || '';
     const uid = currentUid;
@@ -4448,6 +4778,10 @@ export class DashboardPage implements OnInit, OnDestroy {
     }
 
     this.cdr.markForCheck();
+  }
+
+  deleteChat(chat: Chat, event?: Event): void {
+    this.openChatDeleteConfirmModal(chat, event);
   }
 
   async openChatWithUser(user: UserProfile) {
