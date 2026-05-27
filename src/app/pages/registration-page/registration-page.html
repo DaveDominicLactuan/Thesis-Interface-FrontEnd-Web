@@ -97,12 +97,12 @@
                 </svg>
                 Back
               </button>
-              <h2 class="step-1-title">Step 1 of 3 – Create your account</h2>
+              <h2 class="step-1-title">Step 1 of {{ getTotalSteps() }} – Create your account</h2>
               <div class="progress-indicator" [ngClass]="'progress-indicator--step' + currentStep">
-                <span class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1">1</span>
-                <span class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2">2</span>
-                <span class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3">3</span>
-                <span class="progress-dot" [class.progress-dot--active]="isStep(4)" aria-label="Step 4">4</span>
+                <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1" (click)="goToStep(1)">1</button>
+                <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2" (click)="goToStep(2)">2</button>
+                <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3" (click)="goToStep(3)">3</button>
+                <button type="button" class="progress-dot" *ngIf="isEngineerAccount()" [class.progress-dot--active]="isStep(4)" aria-label="Step 4" (click)="goToStep(4)">4</button>
               </div>
             </div>
 
@@ -159,6 +159,9 @@
               </div>
 
               <button type="submit" class="register-btn" [disabled]="isRegistering">Proceed to next step</button>
+              <button type="button" class="step-back-btn step-back-btn--inline" (click)="goToPreviousStep()" *ngIf="currentStep > 1">
+                Back
+              </button>
               <!-- <p class="step-form__help-text">Don't worry, you can do this later.</p> -->
             </form>
             </div>
@@ -171,7 +174,7 @@
             <div class="step-header">
               <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
               <div class="step-indicator">
-                <span class="step-indicator__number">STEP 02/04</span>
+                <span class="step-indicator__number">{{ isEngineerAccount() ? 'STEP 02/04' : 'STEP 02/03' }}</span>
                 <span class="step-indicator__label">Personal Info.</span>
               </div>
             </div>
@@ -181,10 +184,10 @@
               Register {{ selectedAccountType === 'user' ? 'User' : 'Engineer' }} Account!
             </h2>
             <div class="progress-indicator" [ngClass]="'progress-indicator--step' + currentStep">
-              <span class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1">1</span>
-              <span class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2">2</span>
-              <span class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3">3</span>
-              <span class="progress-dot" [class.progress-dot--active]="isStep(4)" aria-label="Step 4">4</span>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1" (click)="goToStep(1)">1</button>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2" (click)="goToStep(2)">2</button>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3" (click)="goToStep(3)">3</button>
+              <button type="button" class="progress-dot" *ngIf="isEngineerAccount()" [class.progress-dot--active]="isStep(4)" aria-label="Step 4" (click)="goToStep(4)">4</button>
             </div>
             <p class="step-form__subtitle">For the purpose of industry regulation, your details are required.</p>
 
@@ -215,6 +218,26 @@
                 />
               </div>
 
+              <div class="form-field" *ngIf="isUserAccount()">
+                <label class="form-field__label" for="phoneNumber">Phone number*</label>
+                <div class="phone-field">
+                  <div class="phone-field__prefix" aria-hidden="true">
+                    <span class="phone-field__flag"></span>
+                    <span class="phone-field__code">+234</span>
+                    <span class="phone-field__caret"></span>
+                  </div>
+                  <input
+                    id="phoneNumberStep2"
+                    type="tel"
+                    class="phone-field__input"
+                    placeholder="090912345567"
+                    [(ngModel)]="phoneNumber"
+                    name="phoneNumberStep2"
+                    required
+                  />
+                </div>
+              </div>
+
               <div class="form-field" *ngIf="selectedAccountType === 'engineer'">
                 <label class="form-field__label" for="engineerId">PRC* / Engineer ID</label>
                 <input
@@ -229,13 +252,16 @@
               </div>
 
               <button type="submit" class="register-btn" [disabled]="isRegistering">Proceed to next step</button>
+              <button type="button" class="step-back-btn step-back-btn--inline" (click)="goToPreviousStep()" *ngIf="currentStep > 1">
+                Back
+              </button>
             </form>
             </div>
           </div>
         </ng-container>
 
         <!-- Step 3: Contact and location -->
-        <ng-container *ngIf="currentStep === 3">
+        <ng-container *ngIf="currentStep === 3 && isEngineerAccount()">
           <div class="step-3-card">
             <div class="step-header">
               <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
@@ -248,10 +274,10 @@
             <div class="step-form-container">
             <h2 class="step-form__title">Complete Your Profile!</h2>
             <div class="progress-indicator" [ngClass]="'progress-indicator--step' + currentStep">
-              <span class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1">1</span>
-              <span class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2">2</span>
-              <span class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3">3</span>
-              <span class="progress-dot" [class.progress-dot--active]="isStep(4)" aria-label="Step 4">4</span>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1" (click)="goToStep(1)">1</button>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2" (click)="goToStep(2)">2</button>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3" (click)="goToStep(3)">3</button>
+              <button type="button" class="progress-dot" *ngIf="isEngineerAccount()" [class.progress-dot--active]="isStep(4)" aria-label="Step 4" (click)="goToStep(4)">4</button>
             </div>
             <p class="step-form__subtitle">For the purpose of industry regulation, your details are required.</p>
 
@@ -309,13 +335,70 @@
               <button type="button" class="register-btn" (click)="proceedToNextStep()" [disabled]="isRegistering">
                 Proceed to next step
               </button>
+              <button type="button" class="step-back-btn step-back-btn--inline" (click)="goToPreviousStep()">
+                Back
+              </button>
             </form>
             </div>
           </div>
         </ng-container>
 
+        <!-- Step 3: User review -->
+        <ng-container *ngIf="currentStep === 3 && isUserAccount()">
+          <div class="step-4-card">
+            <div class="step-header">
+              <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
+              <div class="step-indicator">
+                <span class="step-indicator__number">STEP 03/03</span>
+                <span class="step-indicator__label">Review</span>
+              </div>
+            </div>
+
+            <div class="step-form-container">
+            <h2 class="step-form__title">Review Your Information</h2>
+            <div class="progress-indicator" [ngClass]="'progress-indicator--step' + currentStep">
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1" (click)="goToStep(1)">1</button>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2" (click)="goToStep(2)">2</button>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3" (click)="goToStep(3)">3</button>
+            </div>
+            <p class="step-form__subtitle">Please review your details below before completing your registration.</p>
+
+            <div class="review-section">
+              <h3 class="review-section__title">Account Details</h3>
+              <div class="review-field">
+                <span class="review-field__label">Email Address:</span>
+                <span class="review-field__value">{{ email }}</span>
+              </div>
+            </div>
+
+            <div class="review-section">
+              <h3 class="review-section__title">Personal Information</h3>
+              <div class="review-field">
+                <span class="review-field__label">First Name:</span>
+                <span class="review-field__value">{{ firstName }}</span>
+              </div>
+              <div class="review-field">
+                <span class="review-field__label">Last Name:</span>
+                <span class="review-field__value">{{ lastName }}</span>
+              </div>
+              <div class="review-field">
+                <span class="review-field__label">Phone Number:</span>
+                <span class="review-field__value">{{ phoneNumber }}</span>
+              </div>
+            </div>
+
+            <button type="button" class="register-btn" (click)="onRegister()" [disabled]="isRegistering">
+              {{ isRegistering ? 'Creating account...' : 'Create account' }}
+            </button>
+            <button type="button" class="step-back-btn step-back-btn--inline" (click)="goToPreviousStep()">
+              Back
+            </button>
+            </div>
+          </div>
+        </ng-container>
+
         <!-- Step 4: Review and confirmation -->
-        <ng-container *ngIf="currentStep === 4">
+        <ng-container *ngIf="currentStep === 4 && isEngineerAccount()">
           <div class="step-4-card">
             <div class="step-header">
               <button type="button" class="step-back-btn" (click)="goBack()">Back</button>
@@ -328,10 +411,10 @@
             <div class="step-form-container">
             <h2 class="step-form__title">Review Your Information</h2>
             <div class="progress-indicator" [ngClass]="'progress-indicator--step' + currentStep">
-              <span class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1">1</span>
-              <span class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2">2</span>
-              <span class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3">3</span>
-              <span class="progress-dot" [class.progress-dot--active]="isStep(4)" aria-label="Step 4">4</span>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(1)" aria-label="Step 1" (click)="goToStep(1)">1</button>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(2)" aria-label="Step 2" (click)="goToStep(2)">2</button>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(3)" aria-label="Step 3" (click)="goToStep(3)">3</button>
+              <button type="button" class="progress-dot" [class.progress-dot--active]="isStep(4)" aria-label="Step 4" (click)="goToStep(4)">4</button>
             </div>
             <p class="step-form__subtitle">Please review your details below before completing your registration.</p>
 
@@ -377,6 +460,9 @@
 
             <button type="button" class="register-btn" (click)="onRegister()" [disabled]="isRegistering">
               {{ isRegistering ? 'Creating account...' : 'Create account' }}
+            </button>
+            <button type="button" class="step-back-btn step-back-btn--inline" (click)="goToPreviousStep()">
+              Back
             </button>
             </div>
           </div>

@@ -14,6 +14,7 @@ type AccountType = 'user' | 'engineer';
 export class RegistrationPage {
   selectedAccountType: AccountType = 'user';
   selectedRole: 'engineer' | 'user' = 'user';
+  private postRegistrationRoute = '/Login';
   currentStep: number = 0;
   isRegistering: boolean = false;
   submitted: boolean = false;
@@ -38,7 +39,9 @@ export class RegistrationPage {
   officeAddress: string = '';
   officeLocation: RegistrationMapCoordinates | null = null;
 
-  constructor(private auth3: Auth3Service, private router: Router) {}
+  constructor(private auth3: Auth3Service, private router: Router) {
+    this.resolvePostRegistrationRoute();
+  }
 
   selectAccount(type: AccountType): void {
     this.selectedAccountType = type;
@@ -52,6 +55,24 @@ export class RegistrationPage {
     this.submitted = false;
     if (this.currentStep > 0) {
       this.currentStep--;
+    }
+  }
+
+  goToStep(step: number): void {
+    const totalSteps = this.getTotalSteps();
+
+    if (step < 0 || step > totalSteps) {
+      return;
+    }
+
+    this.clearMessages();
+    this.submitted = false;
+    this.currentStep = step;
+  }
+
+  goToPreviousStep(): void {
+    if (this.currentStep > 0) {
+      this.goToStep(this.currentStep - 1);
     }
   }
 
@@ -69,11 +90,11 @@ export class RegistrationPage {
       return;
     }
 
-    if (this.currentStep === 3 && !this.validateStep3()) {
+    if (this.currentStep === 3 && this.isEngineerAccount() && !this.validateStep3()) {
       return;
     }
 
-    if (this.currentStep < 4) {
+    if (this.currentStep < this.getTotalSteps()) {
       this.currentStep++;
     }
   }
@@ -101,17 +122,18 @@ export class RegistrationPage {
     this.submitted = true;
     this.clearMessages();
 
-    if (!this.validateStep1() || !this.validateStep2() || !this.validateStep3()) {
+    if (!this.validateStep1() || !this.validateStep2()) {
       return;
     }
 
-    if (!this.officeLocation) {
-      this.setError('Please select an office location from the map.');
+    if (this.isEngineerAccount() && !this.validateStep3()) {
       return;
     }
 
     // Determine role based on engineerId
     this.selectedRole = this.engineerId.trim() ? 'engineer' : 'user';
+
+    const officeLocation = this.officeLocation;
 
     const registrationPayload = {
       accountType: this.selectedAccountType,
@@ -121,10 +143,12 @@ export class RegistrationPage {
       engineerId: this.engineerId.trim(),
       phoneNumber: this.phoneNumber.trim(),
       officeAddress: this.officeAddress.trim(),
-      officeLocation: {
-        latitude: this.officeLocation.latitude,
-        longitude: this.officeLocation.longitude,
-      },
+      officeLocation: officeLocation
+        ? {
+            latitude: officeLocation.latitude,
+            longitude: officeLocation.longitude,
+          }
+        : null,
     };
 
     console.log('[RegistrationPage] Registration form values:', {
@@ -138,6 +162,11 @@ export class RegistrationPage {
 
     try {
       if (this.selectedRole === 'engineer') {
+        if (!officeLocation) {
+          this.setError('Please select an office location from the map.');
+          return;
+        }
+
         const pendingEngineerPayload = {
           email: registrationPayload.email,
           password: this.password,
@@ -146,8 +175,8 @@ export class RegistrationPage {
           engineerId: registrationPayload.engineerId,
           phoneNumber: registrationPayload.phoneNumber,
           officeAddress: registrationPayload.officeAddress,
-          latitude: registrationPayload.officeLocation.latitude,
-          longitude: registrationPayload.officeLocation.longitude,
+          latitude: officeLocation.latitude,
+          longitude: officeLocation.longitude,
           accountType: registrationPayload.accountType,
         };
 
@@ -177,22 +206,17 @@ export class RegistrationPage {
           registrationPayload.lastName,
           registrationPayload.engineerId,
           registrationPayload.accountType,
-          {
-            email: registrationPayload.email,
-            firstName: registrationPayload.firstName,
-            lastName: registrationPayload.lastName,
-            phoneNumber: registrationPayload.phoneNumber,
-            officeAddress: registrationPayload.officeAddress,
-            latitude: registrationPayload.officeLocation.latitude,
-            longitude: registrationPayload.officeLocation.longitude,
-            accountType: registrationPayload.accountType,
-          }
+          null,
+          registrationPayload.phoneNumber
         );
 
-        this.registrationSuccess = 'Account created successfully. Redirecting to login...';
+        this.registrationSuccess =
+          this.postRegistrationRoute === '/Dashboard'
+            ? 'Account created successfully. Redirecting to dashboard...'
+            : 'Account created successfully. Redirecting to login...';
 
         setTimeout(() => {
-          this.router.navigateByUrl('/Login');
+          this.router.navigateByUrl(this.postRegistrationRoute);
         }, 700);
       }
     } catch (error: unknown) {
@@ -206,7 +230,18 @@ export class RegistrationPage {
 
   closePendingApprovalOverlay(): void {
     this.showPendingApprovalOverlay = false;
-    this.router.navigateByUrl('/Login');
+    this.router.navigateByUrl(this.postRegistrationRoute);
+  }
+
+  private resolvePostRegistrationRoute(): void {
+    const navigationState = this.router.getCurrentNavigation()?.extras.state as
+      | { returnUrl?: string }
+      | undefined;
+    const returnUrl = navigationState?.returnUrl ?? history.state?.returnUrl;
+
+    if (returnUrl === '/Dashboard') {
+      this.postRegistrationRoute = returnUrl;
+    }
   }
 
   private clearMessages(): void {
@@ -263,6 +298,10 @@ export class RegistrationPage {
       return this.setError('PRC / Engineer ID is required.');
     }
 
+    if (this.isUserAccount() && !this.phoneNumber.trim()) {
+      return this.setError('Phone number is required.');
+    }
+
     return true;
   }
 
@@ -284,6 +323,22 @@ export class RegistrationPage {
 
   isStep(step: number): boolean {
     return this.currentStep === step;
+  }
+
+  canNavigateToStep(step: number): boolean {
+    return step >= 0 && step <= this.getTotalSteps();
+  }
+
+  isEngineerAccount(): boolean {
+    return this.selectedAccountType === 'engineer';
+  }
+
+  isUserAccount(): boolean {
+    return this.selectedAccountType === 'user';
+  }
+
+  getTotalSteps(): number {
+    return this.isEngineerAccount() ? 4 : 3;
   }
 
   private isValidEmail(value: string): boolean {

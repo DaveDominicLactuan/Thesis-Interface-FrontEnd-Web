@@ -40,7 +40,7 @@
 }
 
 .left-panel__placeholder--shifted {
-  transform: translateY(-38px);
+  transform: translateY(0px);
 }
 
 .right-panel {
@@ -195,6 +195,31 @@
 
 .step-back-btn:hover {
   opacity: 0.8;
+}
+
+.step-back-btn--inline {
+  margin-top: 25px;
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  background: #2f73d6;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 17px;
+  cursor: pointer;
+  transition: background 130ms ease;
+  justify-content: center;
+
+  &:hover {
+    background: #255fb8;
+    opacity: 1;
+  }
+
+  &:active {
+    background: #1e4f9a;
+  }
 }
 
 .step-indicator {

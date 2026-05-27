@@ -12,8 +12,15 @@
 	</div>
 
 	<!-- Logged in state -->
-	<div *ngIf="isLoggedIn" class="nav-strip logged-in" (click)="goLandingPage()">
+	<div *ngIf="isLoggedIn" class="nav-strip logged-in">
 		<img class="brand" src="/logo/DamageLogo.png" alt="D.A.M.A.G.E. logo" />
+
+		<!-- <button
+			type="button"
+			class="nav-strip__spacer"
+			(click)="goLandingPage()"
+			aria-label="Go to landing page"
+		></button> -->
 
 		<div class="nav-right">
 			<!-- <button class="menu-btn" aria-label="Open navigation" (click)="goToUserDashboardAdmin2($event)">⟨≡</button> -->

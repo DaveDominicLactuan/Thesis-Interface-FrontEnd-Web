@@ -79,6 +79,7 @@ type SessionImage = {
   imageUrls?: string[];
   images?: string[];
   originalUrl?: string;
+  notes?: string;
   engineerCheckedSession?: boolean;
 };
 
@@ -168,6 +169,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   officeMarkers$: Observable<UserOfficeLocationMarker[]> = of([]);
   isOfficeMarkersLoading = true;
   selectedSessionForImages: SessionImage | null = null;
+  selectedSessionNotes = '';
   selectedSessionImage: SessionImageAsset | null = null;
   selectedSessionImages: SessionImageAsset[] = [];
   sessionImageDisplayMode: 'original' | 'withBoxes' = 'original';
@@ -299,7 +301,9 @@ export class DashboardPage implements OnInit, OnDestroy {
     createdBy: '',
     dateFrom: '',
     dateTo: '',
-    userId: ''
+    userId: '',
+    engineerCheckedSession: 'all' as 'all' | 'checked' | 'unchecked',
+    notes: 'all' as 'all' | 'with-notes' | 'without-notes',
   };
   selectedSessionFilterUser: UserProfile | null = null;
   openSessionMenuId: string | null = null;
@@ -3072,6 +3076,8 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.isSessionPanelLoadingModalOpen = true;
     this.sessionPanelLoadingMessage = 'Loading session images...';
     this.selectedSessionForImages = session;
+    this.selectedSessionNotes = session.notes?.trim() || '';
+    this.inspectionEngineerLookedSession = !!session.engineerCheckedSession;
     this.selectedSessionImage = null;
     this.sessionImageDisplayMode = 'original';
     this.selectedSessionImages = [];
@@ -3119,6 +3125,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.closeSessionOverviewModal();
     this.selectedSessionImage = null;
     this.selectedSessionForImages = null;
+    this.selectedSessionNotes = '';
     this.inspectionNotesExpanded = false;
     this.inspectionNotesText = '';
     this.sessionImageDisplayMode = 'original';
@@ -3395,8 +3402,9 @@ export class DashboardPage implements OnInit, OnDestroy {
       this.inspectionSeverityOptions,
       this.inspectionSeverityOptions[0]
     );
-    this.inspectionNotesText = image.notes || '';
-    this.inspectionEngineerLookedSession = !!image.engineerCheckedSession;
+    this.inspectionNotesText = image.notes?.trim() || this.selectedSessionNotes;
+    this.inspectionEngineerLookedSession =
+      this.selectedSessionForImages?.engineerCheckedSession ?? !!image.engineerCheckedSession;
   }
 
   private getInspectionOptionValue(value: string | undefined, options: string[], fallback: string): string {
@@ -3565,7 +3573,9 @@ export class DashboardPage implements OnInit, OnDestroy {
       createdBy: '',
       dateFrom: '',
       dateTo: '',
-      userId: ''
+      userId: '',
+      engineerCheckedSession: 'all',
+      notes: 'all',
     };
     this.selectedSessionFilterUser = null;
     this.sessionSearchTerm = '';
@@ -3630,7 +3640,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   getFilteredAndSearchedSessions(sessions: SessionImage[]): SessionImage[] {
     const searchTerm = this.sessionSearchTerm.trim().toLowerCase();
 
-    return sessions.filter((session) => {
+    const filteredSessions = sessions.filter((session) => {
       const matchedUser = session.userId
         ? this.latestUserProfiles.find((user) => (user.id || user.userID) === session.userId)
         : null;
@@ -3656,6 +3666,16 @@ export class DashboardPage implements OnInit, OnDestroy {
       const userIdMatch = !this.sessionFilters.userId ||
         (session.userId && session.userId.includes(this.sessionFilters.userId));
 
+      const engineerCheckedValue = this.sessionFilters.engineerCheckedSession;
+      const engineerCheckedMatch =
+        engineerCheckedValue === 'all' ||
+        (engineerCheckedValue === 'checked' ? !!session.engineerCheckedSession : !session.engineerCheckedSession);
+
+      const sessionNotes = session.notes?.trim() || '';
+      const notesMatch =
+        this.sessionFilters.notes === 'all' ||
+        (this.sessionFilters.notes === 'with-notes' ? sessionNotes.length > 0 : sessionNotes.length === 0);
+
       // Filter by date range
       let dateMatch = true;
       if (this.sessionFilters.dateFrom || this.sessionFilters.dateTo) {
@@ -3674,8 +3694,14 @@ export class DashboardPage implements OnInit, OnDestroy {
         }
       }
 
-      return searchMatch && createdByMatch && userIdMatch && dateMatch;
+      return searchMatch && createdByMatch && userIdMatch && engineerCheckedMatch && notesMatch && dateMatch;
     });
+
+    return filteredSessions.sort((a, b) => this.compareSessionsForSort(a, b));
+  }
+
+  getSortedAndFilteredSessions(sessions: SessionImage[]): SessionImage[] {
+    return this.getFilteredAndSearchedSessions(sessions);
   }
 
   getSessionSortLabel(): string {
@@ -3689,6 +3715,24 @@ export class DashboardPage implements OnInit, OnDestroy {
       default:
         return 'Most Recent';
     }
+  }
+
+  private compareSessionsForSort(a: SessionImage, b: SessionImage): number {
+    switch (this.currentSort) {
+      case 'time-oldest':
+        return this.resolveTimestampToMillis(a.createdAt) - this.resolveTimestampToMillis(b.createdAt);
+      case 'images-most':
+        return this.getSessionImageCount(b) - this.getSessionImageCount(a);
+      case 'images-least':
+        return this.getSessionImageCount(a) - this.getSessionImageCount(b);
+      case 'time-newest':
+      default:
+        return this.resolveTimestampToMillis(b.createdAt) - this.resolveTimestampToMillis(a.createdAt);
+    }
+  }
+
+  private getSessionImageCount(session: SessionImage): number {
+    return session.imageKeys?.length || session.imageUrls?.length || session.images?.length || 0;
   }
 
   async openChatWithUserFromMap(engineer: Partial<UserProfile>): Promise<void> {

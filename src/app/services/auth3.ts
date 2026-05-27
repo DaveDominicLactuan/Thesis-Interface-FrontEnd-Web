@@ -57,7 +57,7 @@ export class Auth3Service {
     return await signInWithEmailAndPassword(this.auth, email, password);
   }
 
-  async register(email: string, password: string, firstName: string, lastName: string, engineeringID: string, role?: string, officePayload?: OfficeLocationPayload | null) {
+  async register(email: string, password: string, firstName: string, lastName: string, engineeringID: string, role?: string, officePayload?: OfficeLocationPayload | null, phoneNumber?: string) {
     if (!email) {
       throw new Error('Email is required');
     }
@@ -88,6 +88,7 @@ export class Auth3Service {
           lastName,
           engineeringID,
           email,
+          phoneNumber: phoneNumber || officePayload?.phoneNumber || '',
           role: role || (engineeringID ? 'engineer' : 'user'),
           isAdmin: false,
           createdAt: nativeServerTimestamp()
@@ -137,7 +138,6 @@ export class Auth3Service {
       throw new Error(message);
     }
   }
-
   async saveOfficeLocation(userId: string, payload: OfficeLocationPayload): Promise<void> {
     if (!userId) {
       throw new Error('User id is required to save office location.');
