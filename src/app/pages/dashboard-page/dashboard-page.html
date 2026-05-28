@@ -135,7 +135,7 @@
 						</svg>
 						<span>Add Account</span>
 					</a>
-
+<!-- 
 					<button
 						*ngIf="activePanel === 'officeLocation'"
 						class="office-panel__add content__hero-action content__hero-action--primary"
@@ -147,7 +147,7 @@
 							<path d="M12 5v14M5 12h14" stroke-linecap="round" stroke-linejoin="round" />
 						</svg>
 						<span>Add Office</span>
-					</button>
+					</button> -->
 				</div>
 			</div>
 
@@ -935,10 +935,10 @@
 			<section class="office-panel" *ngIf="activePanel === 'officeLocation'">
 				<div class="office-panel__header">
 					<h2 class="office-panel__title">Office</h2>
-					<button class="office-panel__add" type="button" (click)="openAddOfficeModal()">
+					<!-- <button class="office-panel__add" type="button" (click)="openAddOfficeModal()">
 						<span class="office-panel__add-icon">+</span>
 						Add new location/office
-					</button>
+					</button> -->
 				</div>
 				<ng-container *ngIf="officeMarkers$ | async as officeMarkers">
 					<div class="office-list">
@@ -1901,7 +1901,7 @@
 							<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
 								<path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
 							</svg>
-							<span>Save Session</span>
+							<span>View Session Data</span>
 						</button>
 					</div>
 				</div>
@@ -2067,7 +2067,7 @@
 									</div> -->
 								</div>
 
-								<div class="form-group">
+								<!-- <div class="form-group">
 									<label for="crack-type">Type of Crack</label>
 									<select id="crack-type" class="form-input" [(ngModel)]="inspectionDropdownType" (ngModelChange)="onInspectionMetadataChange()">
 										<option *ngFor="let option of inspectionTypeOptions" [value]="option">{{ option }}</option>
@@ -2086,7 +2086,30 @@
 									<select id="crack-severity" class="form-input" [(ngModel)]="inspectionDropdownSeverity" (ngModelChange)="onInspectionMetadataChange()">
 										<option *ngFor="let option of inspectionSeverityOptions" [value]="option">{{ option }}</option>
 									</select>
+								</div> -->
+
+								<div class="form-group">
+									<label for="crack-severity">Shape</label>
+									<div class="form-input form-input--display form-input--severity" aria-label="Severity of Crack">
+										<span class="form-input__value">{{ inspectionDropdownType }}</span>
+									</div>
 								</div>
+
+								<div class="form-group">
+									<label for="crack-severity">Severity of Crack</label>
+									<div class="form-input form-input--display form-input--severity" aria-label="Severity of Crack">
+										<span class="form-input__value">{{ inspectionDropdownShape }}</span>
+									</div>
+								</div>
+
+								<div class="form-group">
+									<label for="crack-severity">Severity of Crack</label>
+									<div class="form-input form-input--display form-input--severity" aria-label="Severity of Crack">
+										<span class="form-input__value">{{ inspectionDropdownSeverity }}</span>
+									</div>
+								</div>
+
+								
 
 								<div class="form-group notes-panel" [class.expanded]="inspectionNotesExpanded">
 									<button
@@ -2119,7 +2142,7 @@
 											[attr.maxlength]="inspectionNotesMaxLength"
 											placeholder="Add additional notes..."
 											class="notes-textarea"
-											readonly
+											[disabled]="inspectionFormDisabled"
 										></textarea>
 										<div class="notes-counter">{{ inspectionNotesText.length }}/{{ inspectionNotesMaxLength }}</div>
 									</div>
@@ -2133,6 +2156,7 @@
 											type="checkbox"
 											[(ngModel)]="inspectionEngineerLookedSession"
 											(ngModelChange)="onInspectionMetadataChange()"
+											[disabled]="inspectionFormDisabled"
 										/>
 									</label>
 								</div>
@@ -2160,14 +2184,14 @@
 										<h2>Session Overview</h2>
 										<p>Summary of image processing results</p>
 									</div>
-									<div class="session-overview-tabs session-overview-tabs--source" role="tablist" aria-label="Prediction source">
+									<!-- <div class="session-overview-tabs session-overview-tabs--source" role="tablist" aria-label="Prediction source">
 										<button type="button" class="session-overview-tab" [class.is-active]="sessionOverviewPredictionSource === 'raw'" (click)="setSessionOverviewPredictionSource('raw')">
 											<span>Raw</span>
 										</button>
 										<button type="button" class="session-overview-tab" [class.is-active]="sessionOverviewPredictionSource === 'corrected'" (click)="setSessionOverviewPredictionSource('corrected')">
 											<span>Corrected</span>
 										</button>
-									</div>
+									</div> -->
 								</div>
 								<div class="session-overview-modal__date-wrap">
 									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">

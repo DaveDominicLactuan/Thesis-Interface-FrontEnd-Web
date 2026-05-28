@@ -5987,6 +5987,34 @@ W
   }
 }
 
+.form-input--display {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 40px;
+	cursor: default;
+	user-select: none;
+	font-weight: 600;
+	background: #fff;
+	box-sizing: border-box;
+}
+
+.form-input--severity {
+	color: #8a3a0a;
+	border-color: #f0d5c5;
+	background: linear-gradient(180deg, #fffaf5 0%, #fff 100%);
+}
+
+.form-input__value {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .inspection-gallery-strip {
 	grid-column: 1;
 	grid-row: 2;

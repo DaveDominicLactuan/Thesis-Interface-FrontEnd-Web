@@ -181,6 +181,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   inspectionNotesText = '';
   readonly inspectionNotesMaxLength = 500;
   inspectionEngineerLookedSession = false;
+  inspectionFormDisabled = true; // Set to true to disable textarea and engineer-session-toggle
   isSessionOverviewModalOpen = false;
   sessionOverviewMetric: SessionOverviewMetric = 'type';
   sessionOverviewPredictionSource: SessionOverviewPredictionSource = 'raw';
@@ -320,6 +321,8 @@ export class DashboardPage implements OnInit, OnDestroy {
   chatDeleteTarget: Chat | null = null;
   isDeletingChat = false;
   chatDeleteErrorMessage = '';
+  userRole = 'user';
+  isUserReadOnly = true;
 
   // Gallery image viewer modal state
   showGalleryImageModal = false;
@@ -3113,6 +3116,8 @@ export class DashboardPage implements OnInit, OnDestroy {
     if (deleteSucceeded) {
       this.closeSessionDeleteProgress();
     }
+
+    this.backToSessions();
   }
 
   selectSessionImageForMetadata(image: SessionImageAsset): void {
